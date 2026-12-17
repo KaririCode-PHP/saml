@@ -1,0 +1,356 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Saml\Tests\Unit\Core\Message;
+
+use Closure;
+use DateTimeImmutable;
+use DOMDocument;
+use DOMElement;
+use KaririCode\Saml\Configuration\SecurityPolicy;
+use KaririCode\Saml\Contract\ReplayCache;
+use KaririCode\Saml\Core\InMemoryReplayCache;
+use KaririCode\Saml\Core\Instant;
+use KaririCode\Saml\Core\Message\AssertionFacts;
+use KaririCode\Saml\Core\Message\AssertionReader;
+use KaririCode\Saml\Core\Message\LoginResponseReader;
+use KaririCode\Saml\Core\Message\MessageReader;
+use KaririCode\Saml\Core\ServiceProvider;
+use KaririCode\Saml\Core\Xml\Xml;
+use KaririCode\Saml\Enum\BlockCipher;
+use KaririCode\Saml\Exception\LoginRejectedException;
+use KaririCode\Saml\Exception\MessageRejectedException;
+use KaririCode\Saml\Exception\SamlCode;
+use KaririCode\Saml\Exception\SignatureRejectedException;
+use KaririCode\Saml\Tests\Fixture\Keys;
+use KaririCode\Saml\Tests\Support\Dom;
+use KaririCode\Saml\Tests\Support\FixedClock;
+use KaririCode\Saml\Tests\Support\Idp;
+use KaririCode\Saml\Tests\Support\Rejection;
+use KaririCode\Saml\ValueObject\Attribute;
+use KaririCode\Saml\ValueObject\Login;
+use KaririCode\Saml\ValueObject\NameId;
+use KaririCode\Saml\ValueObject\PendingRequest;
+use Override;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The web browser SSO profile (SAML profiles §4.1.4) as the service
+ * provider applies it to a samlp:Response.
+ */
+#[CoversClass(LoginResponseReader::class)]
+#[CoversClass(AssertionReader::class)]
+#[CoversClass(AssertionFacts::class)]
+#[CoversClass(MessageReader::class)]
+#[CoversClass(LoginRejectedException::class)]
+#[CoversClass(MessageRejectedException::class)]
+#[CoversClass(SignatureRejectedException::class)]
+#[CoversClass(Login::class)]
+#[CoversClass(NameId::class)]
+#[CoversClass(Attribute::class)]
+final class LoginResponseTest extends TestCase
+{
+    private const string GCM = 'http://www.w3.org/2009/xmlenc11#aes256-gcm';
+    private const string CBC = 'http://www.w3.org/2001/04/xmlenc#aes128-cbc';
+
+    /**
+     * @return iterable<string, array{SamlCode, Closure(DateTimeImmutable): string, 2?: SecurityPolicy}>
+     */
+    public static function refusals(): iterable
+    {
+        // The response.
+        yield 'not a response' => [SamlCode::UnexpectedElement, static fn(DateTimeImmutable $now): string => base64_encode(Idp::logoutResponse($now, Idp::REQUEST))];
+        yield 'a response without ID' => [SamlCode::MissingAttribute, static fn(DateTimeImmutable $now): string => Idp::response($now, response: Dom::attribute('Response', 'ID', null))];
+        yield 'a SAML 1.1 response' => [SamlCode::UnsupportedVersion, static fn(DateTimeImmutable $now): string => Idp::response($now, response: Dom::attribute('Response', 'Version', '1.1'))];
+        yield 'an IssueInstant in local time' => [SamlCode::InvalidTimestamp, static fn(DateTimeImmutable $now): string => Idp::response($now, response: Dom::attribute('Response', 'IssueInstant', '2026-12-17T10:00:00-03:00'))];
+        yield 'an IssueInstant that is no date' => [SamlCode::InvalidTimestamp, static fn(DateTimeImmutable $now): string => Idp::response($now, response: Dom::attribute('Response', 'IssueInstant', '2026-02-30T10:00:00Z'))];
+        yield 'another destination' => [SamlCode::DestinationMismatch, static fn(DateTimeImmutable $now): string => Idp::response($now, response: Dom::attribute('Response', 'Destination', 'https://sp.example/other'))];
+        yield 'a signed response without destination' => [SamlCode::DestinationMismatch, static fn(DateTimeImmutable $now): string => Idp::response($now, signResponse: true, response: Dom::attribute('Response', 'Destination', null))];
+        yield 'another issuer of the response' => [SamlCode::IssuerMismatch, static fn(DateTimeImmutable $now): string => Idp::response($now, response: Dom::text('Issuer', 'https://evil.example'))];
+        yield 'an issuer of another format' => [SamlCode::IssuerMismatch, static fn(DateTimeImmutable $now): string => Idp::response($now, response: Dom::attribute('Issuer', 'Format', 'urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified'))];
+        yield 'an issuer holding an element' => [SamlCode::UnexpectedElement, static fn(DateTimeImmutable $now): string => Idp::response($now, response: Dom::append('Issuer', '<other:x/>'))];
+        yield 'a failed status' => [SamlCode::StatusNotSuccess, static fn(DateTimeImmutable $now): string => Idp::response($now, response: Dom::attribute('StatusCode', 'Value', 'urn:oasis:names:tc:SAML:2.0:status:Requester'))];
+        yield 'no status' => [SamlCode::UnexpectedElement, static fn(DateTimeImmutable $now): string => Idp::response($now, response: Dom::remove('Status'))];
+        yield 'a status code without value' => [SamlCode::MissingAttribute, static fn(DateTimeImmutable $now): string => Idp::response($now, response: Dom::attribute('StatusCode', 'Value', null))];
+        yield 'an answer to another request' => [SamlCode::InResponseToMismatch, static fn(DateTimeImmutable $now): string => Idp::response($now, response: Dom::attribute('Response', 'InResponseTo', '_other'))];
+        yield 'an answer to no request' => [SamlCode::InResponseToMismatch, static fn(DateTimeImmutable $now): string => Idp::response($now, response: Dom::attribute('Response', 'InResponseTo', null))];
+
+        // The assertions the response carries.
+        yield 'no assertion' => [SamlCode::AssertionCount, static fn(DateTimeImmutable $now): string => Idp::response($now, signAssertion: false, response: Dom::remove('Assertion'))];
+        yield 'two assertions' => [SamlCode::AssertionCount, static fn(DateTimeImmutable $now): string => Idp::response($now, after: self::copyAssertionInto('Response'))];
+        yield 'a signed assertion hidden in samlp:Extensions' => [SamlCode::AssertionCount, static fn(DateTimeImmutable $now): string => Idp::response($now, response: Dom::before('Status', '<samlp:Extensions/>'), after: self::copyAssertionInto('Extensions', evil: true))];
+        yield 'a signed assertion hidden in the advice of another' => [SamlCode::AssertionCount, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::before('AttributeStatement', '<saml:Advice/>'), after: self::copyAssertionInto('Advice', evil: true))];
+        yield 'an encrypted and a plain assertion' => [SamlCode::AssertionCount, static fn(DateTimeImmutable $now): string => Idp::response($now, encrypt: self::GCM, response: Dom::append('Response', '<saml:Assertion ID="_plain" Version="2.0"/>'))];
+        yield 'a plain assertion when encryption is required' => [SamlCode::EncryptionRequired, static fn(DateTimeImmutable $now): string => Idp::response($now), new SecurityPolicy(wantAssertionsEncrypted: true)];
+        yield 'nothing signed' => [SamlCode::SignatureMissing, static fn(DateTimeImmutable $now): string => Idp::response($now, signAssertion: false)];
+        yield 'only the response signed, signed assertions wanted' => [SamlCode::SignatureMissing, static fn(DateTimeImmutable $now): string => Idp::response($now, signAssertion: false, signResponse: true)];
+        yield 'an assertion signed by another key' => [SamlCode::SignatureInvalid, static fn(DateTimeImmutable $now): string => Idp::response($now, signer: Keys::credential('attacker'))];
+        yield 'a response signed by another key' => [SamlCode::SignatureInvalid, static fn(DateTimeImmutable $now): string => Idp::response($now, signAssertion: false, signResponse: true, signer: Keys::credential('attacker')), new SecurityPolicy(wantAssertionsSigned: false)];
+        yield 'a subject changed after signing' => [SamlCode::DigestMismatch, static fn(DateTimeImmutable $now): string => Idp::response($now, after: static fn(DOMDocument $document) => Dom::text('NameID', 'admin@example.com')(self::root($document)))];
+        yield 'an attribute of the signed response changed after signing' => [SamlCode::DigestMismatch, static fn(DateTimeImmutable $now): string => Idp::response($now, signResponse: true, after: static fn(DOMDocument $document) => Dom::attribute('Response', 'InResponseTo', Idp::REQUEST . ' ')(self::root($document)))];
+        yield 'an unsigned AES-CBC assertion' => [SamlCode::SignatureMissing, static fn(DateTimeImmutable $now): string => Idp::response($now, signAssertion: false, signResponse: true, encrypt: self::CBC), new SecurityPolicy(blockCiphers: [BlockCipher::Aes128Cbc], wantAssertionsSigned: false)];
+
+        // The assertion.
+        yield 'an assertion without ID' => [SamlCode::MissingAttribute, static fn(DateTimeImmutable $now): string => Idp::response($now, signAssertion: false, signResponse: true, assertion: Dom::attribute('Assertion', 'ID', null)), new SecurityPolicy(wantAssertionsSigned: false)];
+        yield 'a SAML 1.1 assertion' => [SamlCode::UnsupportedVersion, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::attribute('Assertion', 'Version', '1.1'))];
+        yield 'an assertion IssueInstant that is no date' => [SamlCode::InvalidTimestamp, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::attribute('Assertion', 'IssueInstant', 'yesterday'))];
+        yield 'an assertion without issuer' => [SamlCode::UnexpectedElement, static fn(DateTimeImmutable $now): string => Idp::response($now, signAssertion: false, signResponse: true, assertion: Dom::remove('Issuer')), new SecurityPolicy(wantAssertionsSigned: false)];
+        yield 'an assertion of another issuer' => [SamlCode::IssuerMismatch, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::text('Issuer', 'https://evil.example'))];
+        yield 'no subject' => [SamlCode::UnexpectedElement, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::remove('Subject'))];
+        yield 'an encrypted identifier' => [SamlCode::MissingSubject, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::before('NameID', '<saml:EncryptedID/>'))];
+        yield 'a base identifier' => [SamlCode::MissingSubject, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::before('NameID', '<saml:BaseID/>'))];
+        yield 'no name identifier' => [SamlCode::MissingSubject, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::remove('NameID'))];
+        yield 'an empty name identifier' => [SamlCode::MissingSubject, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::text('NameID', '  '))];
+        yield 'a name identifier holding an element' => [SamlCode::UnexpectedElement, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::append('NameID', '<other:x>admin</other:x>'))];
+        yield 'no subject confirmation' => [SamlCode::NoBearerConfirmation, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::remove('SubjectConfirmation'))];
+        yield 'a holder-of-key confirmation only' => [SamlCode::NoBearerConfirmation, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::attribute('SubjectConfirmation', 'Method', 'urn:oasis:names:tc:SAML:2.0:cm:holder-of-key'))];
+        yield 'a bearer confirmation without data' => [SamlCode::NoBearerConfirmation, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::remove('SubjectConfirmationData'))];
+        yield 'a bearer confirmation for another recipient' => [SamlCode::NoBearerConfirmation, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::attribute('SubjectConfirmationData', 'Recipient', 'https://evil.example/acs'))];
+        yield 'a bearer confirmation without end' => [SamlCode::NoBearerConfirmation, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::attribute('SubjectConfirmationData', 'NotOnOrAfter', null))];
+        yield 'a bearer confirmation with a start' => [SamlCode::NoBearerConfirmation, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::attribute('SubjectConfirmationData', 'NotBefore', Instant::format($now)))];
+        yield 'an expired bearer confirmation' => [SamlCode::NoBearerConfirmation, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::attribute('SubjectConfirmationData', 'NotOnOrAfter', '2026-12-17T09:58:00Z'))];
+        yield 'a bearer confirmation for another request' => [SamlCode::NoBearerConfirmation, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::attribute('SubjectConfirmationData', 'InResponseTo', '_other'))];
+        yield 'a bearer confirmation for no request' => [SamlCode::NoBearerConfirmation, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::attribute('SubjectConfirmationData', 'InResponseTo', null))];
+        yield 'a bearer confirmation ending on no date' => [SamlCode::InvalidTimestamp, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::attribute('SubjectConfirmationData', 'NotOnOrAfter', 'soon'))];
+        yield 'no conditions' => [SamlCode::UnexpectedElement, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::remove('Conditions'))];
+        yield 'conditions not valid yet' => [SamlCode::NotYetValid, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::attribute('Conditions', 'NotBefore', '2026-12-17T10:02:01Z'))];
+        yield 'expired conditions' => [SamlCode::Expired, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::attribute('Conditions', 'NotOnOrAfter', '2026-12-17T09:58:00Z'))];
+        yield 'no audience restriction' => [SamlCode::AudienceMismatch, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::remove('AudienceRestriction'))];
+        yield 'another audience' => [SamlCode::AudienceMismatch, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::text('Audience', 'https://other.example/sp'))];
+        yield 'a second restriction without this audience' => [SamlCode::AudienceMismatch, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::append('Conditions', '<saml:AudienceRestriction><saml:Audience>https://other.example/sp</saml:Audience></saml:AudienceRestriction>'))];
+        yield 'an unknown condition' => [SamlCode::UnknownCondition, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::append('Conditions', '<saml:Condition/>'))];
+        yield 'a condition of another namespace' => [SamlCode::UnknownCondition, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::append('Conditions', '<other:OneTimeUse/>'))];
+        yield 'no authentication statement' => [SamlCode::NoAuthnStatement, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::remove('AuthnStatement'))];
+        yield 'an authentication statement without instant' => [SamlCode::MissingAttribute, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::attribute('AuthnStatement', 'AuthnInstant', null))];
+        yield 'an ended session' => [SamlCode::Expired, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::attribute('AuthnStatement', 'SessionNotOnOrAfter', '2026-12-17T09:58:00Z'))];
+        yield 'an attribute without name' => [SamlCode::MissingAttribute, static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::attribute('Attribute', 'Name', null))];
+    }
+
+    /**
+     * @param Closure(DateTimeImmutable): string $response
+     */
+    #[Test]
+    #[DataProvider('refusals')]
+    public function theResponseIsRefused(SamlCode $code, Closure $response, SecurityPolicy $policy = new SecurityPolicy()): void
+    {
+        $clock = new FixedClock();
+        $provider = self::provider($clock, $policy);
+
+        Rejection::expect($code, static fn(): Login => $provider->acceptLogin($response($clock->now()), null, new PendingRequest(Idp::REQUEST, $clock->now())));
+    }
+
+    /**
+     * @return iterable<string, array{Closure(DateTimeImmutable): string, 1?: SecurityPolicy}>
+     */
+    public static function acceptances(): iterable
+    {
+        yield 'a response without issuer' => [static fn(DateTimeImmutable $now): string => Idp::response($now, response: Dom::remove('Issuer'))];
+        yield 'an unsigned response without destination' => [static fn(DateTimeImmutable $now): string => Idp::response($now, response: Dom::attribute('Response', 'Destination', null))];
+        yield 'an issuer in the entity format' => [static fn(DateTimeImmutable $now): string => Idp::response($now, response: Dom::attribute('Issuer', 'Format', 'urn:oasis:names:tc:SAML:2.0:nameid-format:entity'))];
+        yield 'fractional seconds' => [static fn(DateTimeImmutable $now): string => Idp::response($now, response: Dom::attribute('Response', 'IssueInstant', '2026-12-17T10:00:00.123456Z'))];
+        yield 'a signed response and a signed assertion' => [static fn(DateTimeImmutable $now): string => Idp::response($now, signResponse: true)];
+        yield 'only the response signed, when the policy allows it' => [static fn(DateTimeImmutable $now): string => Idp::response($now, signAssertion: false, signResponse: true), new SecurityPolicy(wantAssertionsSigned: false)];
+        yield 'an encrypted assertion' => [static fn(DateTimeImmutable $now): string => Idp::response($now, encrypt: self::GCM), new SecurityPolicy(wantAssertionsEncrypted: true)];
+        yield 'an unsigned AES-GCM assertion in a signed response' => [static fn(DateTimeImmutable $now): string => Idp::response($now, signAssertion: false, signResponse: true, encrypt: self::GCM), new SecurityPolicy(wantAssertionsSigned: false)];
+        yield 'a signed AES-CBC assertion, when the policy allows the cipher' => [static fn(DateTimeImmutable $now): string => Idp::response($now, encrypt: self::CBC), new SecurityPolicy(blockCiphers: [BlockCipher::Aes128Cbc])];
+        yield 'a holder-of-key confirmation before the bearer one' => [static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::before('SubjectConfirmation', '<saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:holder-of-key"/>'))];
+        yield 'a bearer confirmation without data before one that holds' => [static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::before('SubjectConfirmation', '<saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"/>'))];
+        yield 'a failing bearer confirmation before one that holds' => [static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::before('SubjectConfirmation', '<saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"><saml:SubjectConfirmationData Recipient="https://evil.example/acs" NotOnOrAfter="2026-12-17T10:05:00Z" InResponseTo="_request1"/></saml:SubjectConfirmation>'))];
+        yield 'a bearer confirmation ending within the clock skew' => [static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::attribute('SubjectConfirmationData', 'NotOnOrAfter', '2026-12-17T09:58:01Z'))];
+        yield 'conditions starting within the clock skew' => [static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::attribute('Conditions', 'NotBefore', '2026-12-17T10:02:00Z'))];
+        yield 'conditions ending within the clock skew' => [static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::attribute('Conditions', 'NotOnOrAfter', '2026-12-17T09:58:01Z'))];
+        yield 'conditions without bounds' => [static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::all(Dom::attribute('Conditions', 'NotBefore', null), Dom::attribute('Conditions', 'NotOnOrAfter', null)))];
+        yield 'several audiences, one of them this one' => [static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::before('Audience', '<saml:Audience>https://other.example/sp</saml:Audience>'))];
+        yield 'the conditions the profile knows' => [static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::append('Conditions', '<saml:OneTimeUse/><saml:ProxyRestriction Count="0"/><!-- note -->'))];
+        yield 'a session ending within the clock skew' => [static fn(DateTimeImmutable $now): string => Idp::response($now, assertion: Dom::attribute('AuthnStatement', 'SessionNotOnOrAfter', '2026-12-17T09:58:01Z'))];
+    }
+
+    /**
+     * @param Closure(DateTimeImmutable): string $response
+     */
+    #[Test]
+    #[DataProvider('acceptances')]
+    public function theResponseIsAccepted(Closure $response, SecurityPolicy $policy = new SecurityPolicy()): void
+    {
+        $clock = new FixedClock();
+        $login = self::provider($clock, $policy)->acceptLogin($response($clock->now()), null, new PendingRequest(Idp::REQUEST, $clock->now()));
+
+        self::assertSame('ana@example.com', $login->nameId->value);
+        self::assertSame('_assertion1', $login->assertionId);
+    }
+
+    #[Test]
+    public function theStatusOfAFailedLoginIsKept(): void
+    {
+        $clock = new FixedClock();
+        $response = Idp::response($clock->now(), response: Dom::content('Status', '<samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Responder"><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:AuthnFailed"/></samlp:StatusCode><samlp:StatusMessage>Wrong password</samlp:StatusMessage>'));
+
+        $exception = Rejection::expect(SamlCode::StatusNotSuccess, static fn(): Login => self::provider($clock)->acceptLogin($response, null, new PendingRequest(Idp::REQUEST, $clock->now())), LoginRejectedException::class);
+
+        self::assertSame(['urn:oasis:names:tc:SAML:2.0:status:Responder', 'urn:oasis:names:tc:SAML:2.0:status:AuthnFailed'], $exception->statusCodes);
+        self::assertStringContainsString('"Wrong password"', $exception->getMessage());
+        self::assertStringContainsString('"urn:oasis:names:tc:SAML:2.0:status:Responder" / "urn:oasis:names:tc:SAML:2.0:status:AuthnFailed"', $exception->getMessage());
+    }
+
+    #[Test]
+    public function anUnsolicitedResponseIsAcceptedOnlyWhenThePolicyAllowsIt(): void
+    {
+        $clock = new FixedClock();
+        $unsolicited = Idp::response($clock->now(), assertion: Dom::attribute('SubjectConfirmationData', 'InResponseTo', null), response: Dom::attribute('Response', 'InResponseTo', null));
+
+        Rejection::expect(SamlCode::UnsolicitedResponse, static fn(): Login => self::provider($clock)->acceptLogin($unsolicited));
+        $login = self::provider($clock, new SecurityPolicy(allowUnsolicited: true))->acceptLogin($unsolicited, 'deep-link');
+        self::assertNull($login->inResponseTo);
+        self::assertSame('deep-link', $login->relayState);
+
+        $solicited = Idp::response($clock->now());
+        Rejection::expect(SamlCode::InResponseToMismatch, static fn(): Login => self::provider($clock, new SecurityPolicy(allowUnsolicited: true))->acceptLogin($solicited));
+    }
+
+    #[Test]
+    public function anAssertionIsUsedOnceAndRememberedUntilItCanNoLongerBeAccepted(): void
+    {
+        $clock = new FixedClock();
+        $cache = new class implements ReplayCache {
+            /** @var array<string, DateTimeImmutable> */
+            public array $consumed = [];
+
+            #[Override]
+            public function consume(string $id, DateTimeImmutable $expiresAt): bool
+            {
+                if (isset($this->consumed[$id])) {
+                    return false;
+                }
+
+                $this->consumed[$id] = $expiresAt;
+
+                return true;
+            }
+        };
+        $provider = new ServiceProvider(Idp::sp(), Idp::settings(), $cache, $clock);
+        $pending = new PendingRequest(Idp::REQUEST, $clock->now());
+        $provider->acceptLogin(Idp::response($clock->now()), null, $pending);
+
+        self::assertSame('2026-12-17T10:07:00Z', Instant::format($cache->consumed['_assertion1']));
+        Rejection::expect(SamlCode::Replayed, static fn(): Login => $provider->acceptLogin(Idp::response($clock->now(), signResponse: true), null, $pending), LoginRejectedException::class);
+
+        $later = Idp::response($clock->now(), assertion: Dom::all(Dom::attribute('Assertion', 'ID', '_assertion2'), Dom::attribute('Conditions', 'NotOnOrAfter', '2026-12-17T11:00:00Z')));
+        $provider->acceptLogin($later, null, $pending);
+        self::assertSame('2026-12-17T11:02:00Z', Instant::format($cache->consumed['_assertion2']));
+
+        $open = Idp::response($clock->now(), assertion: Dom::all(Dom::attribute('Assertion', 'ID', '_assertion3'), Dom::attribute('Conditions', 'NotOnOrAfter', null)));
+        $provider->acceptLogin($open, null, $pending);
+        self::assertSame('2026-12-17T10:07:00Z', Instant::format($cache->consumed['_assertion3']));
+    }
+
+    #[Test]
+    public function aCommentInTheNameIdentifierDoesNotTruncateIt(): void
+    {
+        // Duo Security, DUO-PSA-2017-003: the signature covers the text
+        // without the comment, so the name is read whole.
+        $clock = new FixedClock();
+        $response = Idp::response($clock->now(), assertion: Dom::content('NameID', 'admin@example.com<!-- -->.evil.example'));
+        $login = self::provider($clock)->acceptLogin($response, null, new PendingRequest(Idp::REQUEST, $clock->now()));
+
+        self::assertSame('admin@example.com.evil.example', $login->nameId->value);
+    }
+
+    #[Test]
+    public function attributesOfTheSameNameAreMerged(): void
+    {
+        $clock = new FixedClock();
+        $response = Idp::response($clock->now(), assertion: Dom::all(
+            Dom::append('AttributeStatement', '<saml:Attribute Name="groups" NameFormat="urn:other"><saml:AttributeValue>ops</saml:AttributeValue></saml:Attribute>'),
+            Dom::append('Assertion', '<saml:AttributeStatement><saml:Attribute Name="groups" FriendlyName="Groups"><saml:AttributeValue>  sre </saml:AttributeValue><saml:AttributeValue/></saml:Attribute><saml:Attribute Name="empty"/></saml:AttributeStatement>'),
+        ));
+        $login = self::provider($clock)->acceptLogin($response, null, new PendingRequest(Idp::REQUEST, $clock->now()));
+
+        self::assertSame(['staff', 'admins', 'ops', 'sre', ''], $login->values('groups'));
+        self::assertNull($login->attributes['groups']->nameFormat);
+        self::assertNull($login->attributes['groups']->friendlyName);
+        self::assertSame([], $login->values('empty'));
+        self::assertSame(['mail', 'groups', 'empty'], array_keys($login->attributes));
+    }
+
+    #[Test]
+    public function theOptionalPartsOfTheStatementMayBeAbsent(): void
+    {
+        $clock = new FixedClock();
+        $response = Idp::response($clock->now(), assertion: Dom::all(
+            Dom::attribute('AuthnStatement', 'SessionIndex', null),
+            Dom::attribute('AuthnStatement', 'SessionNotOnOrAfter', null),
+            Dom::remove('AuthnContext'),
+            Dom::remove('AttributeStatement'),
+            Dom::attribute('NameID', 'Format', null),
+            Dom::attribute('NameID', 'NameQualifier', null),
+            Dom::attribute('NameID', 'SPNameQualifier', null),
+        ));
+        $login = self::provider($clock)->acceptLogin($response, null, new PendingRequest(Idp::REQUEST, $clock->now()));
+
+        self::assertNull($login->sessionIndex);
+        self::assertNull($login->sessionNotOnOrAfter);
+        self::assertNull($login->authnContextClassRef);
+        self::assertSame([], $login->attributes);
+        self::assertNull($login->nameId->format);
+        self::assertNull($login->nameId->nameQualifier);
+        self::assertNull($login->nameId->spNameQualifier);
+
+        $declared = Idp::response($clock->now(), assertion: Dom::all(Dom::attribute('Assertion', 'ID', '_a2'), Dom::content('AuthnContext', '<saml:AuthnContextDeclRef>urn:example:decl</saml:AuthnContextDeclRef>')));
+        self::assertNull(self::provider($clock)->acceptLogin($declared, null, new PendingRequest(Idp::REQUEST, $clock->now()))->authnContextClassRef);
+    }
+
+    #[Test]
+    public function whiteSpaceAndCommentsBetweenConditionsAreSkipped(): void
+    {
+        $clock = new FixedClock();
+        $conditions = "\n  <!-- audience -->\n  <saml:AudienceRestriction>\n    <saml:Audience>" . Idp::SP_ENTITY . "</saml:Audience>\n  </saml:AudienceRestriction>\n";
+        $response = Idp::response($clock->now(), assertion: Dom::content('Conditions', $conditions));
+
+        self::assertSame('_assertion1', self::provider($clock)->acceptLogin($response, null, new PendingRequest(Idp::REQUEST, $clock->now()))->assertionId);
+    }
+
+    #[Test]
+    public function aMessageOfAnotherKindIsNamedInTheRefusal(): void
+    {
+        $clock = new FixedClock();
+        $logout = base64_encode(Idp::logoutResponse($clock->now(), Idp::REQUEST));
+
+        $exception = Rejection::expect(SamlCode::UnexpectedElement, static fn(): Login => self::provider($clock)->acceptLogin($logout, null, new PendingRequest(Idp::REQUEST, $clock->now())));
+        self::assertSame('[SAML_4805] Expected "samlp:Response", found "samlp:LogoutResponse".', $exception->getMessage());
+    }
+
+    private static function provider(FixedClock $clock, SecurityPolicy $policy = new SecurityPolicy()): ServiceProvider
+    {
+        return new ServiceProvider(Idp::sp($policy, decrypt: true), Idp::settings(), new InMemoryReplayCache($clock), $clock);
+    }
+
+    private static function root(DOMDocument $document): DOMElement
+    {
+        $root = $document->documentElement;
+        \assert($root !== null);
+
+        return $root;
+    }
+
+    /**
+     * Copies the signed assertion into the element; with $evil, the
+     * original then names another subject (a signature wrapping attack).
+     *
+     * @return Closure(DOMDocument): void
+     */
+    private static function copyAssertionInto(string $localName, bool $evil = false): Closure
+    {
+        return static function (DOMDocument $document) use ($localName, $evil): void {
+            $assertion = Dom::find($document, 'Assertion');
+            Dom::find($document, $localName)->appendChild($assertion->cloneNode(true));
+
+            if ($evil) {
+                Xml::one(Xml::one($assertion, Xml::ASSERTION, 'Subject'), Xml::ASSERTION, 'NameID')->textContent = 'admin@example.com';
+            }
+        };
+    }
+}
