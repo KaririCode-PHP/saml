@@ -40,7 +40,7 @@ space between conditions, a bearer confirmation without data before one
 that holds, an encryption key listed before the signing key, `UTF-8` in
 upper case, AES-CBC paddings of one byte and of a block, an `=` left raw in
 a query — which were added, or at redundant code, which was removed. The
-42 that escape are equivalent: limits whose exact value changes no outcome
+37 that escape are equivalent: limits whose exact value changes no outcome
 (the 1 KiB inflate step, the PEM line length), defensive checks on values
 OpenSSL and libxml always return, namespace declarations libxml would add
 anyway, and decryption failures that end in the same uniform exception.
@@ -79,5 +79,4 @@ Open, not scored (E-006):
 
 | Item | Owner |
 |---|---|
-| The CI run of `main` that replaces these figures | maintainer |
 | Signed tag for the release (§32.2) | author |
