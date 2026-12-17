@@ -34,7 +34,8 @@ use KaririCode\Saml\Exception\SamlConfigurationException;
  *
  *     $policy = new SecurityPolicy(clockSkew: 60, wantAssertionsEncrypted: true);
  *
- * References: ADR-002; ADR-003; ADR-004; ASVS 5.0 V9.1.2, V9.2.1.
+ * References: ADR-002; ADR-003; ADR-004; ASVS 5.0 V9.1.2, V9.2.1, V11.3.2,
+ * V11.3.3.
  *
  * @api
  */
@@ -55,9 +56,9 @@ final readonly class SecurityPolicy
         public bool $wantAssertionsEncrypted = false,
         public bool $allowUnsolicited = false,
     ) {
-        self::listOf($signatureAlgorithms, SignatureAlgorithm::class, 'signatureAlgorithms');
-        self::listOf($digestAlgorithms, DigestAlgorithm::class, 'digestAlgorithms');
-        self::listOf($blockCiphers, BlockCipher::class, 'blockCiphers');
+        self::listOf(values: $signatureAlgorithms, type: SignatureAlgorithm::class, setting: 'signatureAlgorithms');
+        self::listOf(values: $digestAlgorithms, type: DigestAlgorithm::class, setting: 'digestAlgorithms');
+        self::listOf(values: $blockCiphers, type: BlockCipher::class, setting: 'blockCiphers');
 
         if ($clockSkew < 0 || $clockSkew > 300) {
             throw SamlConfigurationException::invalidSetting('clockSkew', 'must be between 0 and 300 seconds');

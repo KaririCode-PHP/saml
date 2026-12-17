@@ -108,8 +108,8 @@ final class RedirectBindingTest extends TestCase
     public function otherParametersAreIgnoredAndTheSignatureMayComeFirst(): void
     {
         $query = Idp::redirect(self::MESSAGE, 'SAMLResponse', 'rs');
-        preg_match('/&(Signature=[^&]+)/', $query, $signature);
-        $reordered = 'tenant=a&' . $signature[1] . '&' . (string) preg_replace('/&Signature=[^&]+/', '', $query) . '&utm=b&novalue';
+        self::assertSame(1, preg_match('/&(Signature=[^&]+)/', $query, $signature));
+        $reordered = 'tenant=a&' . ($signature[1] ?? '') . '&' . (string) preg_replace('/&Signature=[^&]+/', '', $query) . '&utm=b&novalue';
 
         self::assertSame('rs', self::binding()->decode($reordered, 'SAMLResponse', [Idp::certificate()])[1]);
     }

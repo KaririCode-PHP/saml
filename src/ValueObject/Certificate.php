@@ -34,7 +34,7 @@ use OpenSSLCertificate;
  *
  *     $certificate = Certificate::fromPem(file_get_contents('idp.crt'));
  *
- * References: ADR-002; ASVS 5.0 V9.1.3, V11.
+ * References: ADR-002; ASVS 5.0 V9.1.3, V11.6.1.
  *
  * @api
  */

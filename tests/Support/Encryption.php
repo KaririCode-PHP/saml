@@ -41,7 +41,7 @@ final class Encryption
     {
         $block = BlockCipher::tryFrom($cipher);
         $length = $block?->keyLength() ?? 32;
-        $key = $options['key'] ?? random_bytes($length);
+        $key = $options['key'] ?? random_bytes(max(1, $length));
         $content = $options['content'] ?? self::content($plaintext, $block ?? BlockCipher::Aes256Gcm, $key);
         $wrapped = $options['wrapped'] ?? self::wrap($key, $recipient);
         $transport = $options['keyTransport'] ?? 'http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p';

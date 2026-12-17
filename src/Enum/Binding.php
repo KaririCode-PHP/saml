@@ -13,6 +13,9 @@ namespace KaririCode\Saml\Enum;
  * signed over the query parameters; HTTP-POST carries it base64-encoded
  * in an HTML form, signed inside the XML (SAML bindings §3.4, §3.5).
  *
+ * Backed (ARFA 1.3 E-003): the value is the URI that names the binding in
+ * SAML messages and metadata, read and written as it is.
+ *
  * Preconditions: none.
  *
  * Thread-safety: an enum.

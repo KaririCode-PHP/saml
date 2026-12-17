@@ -74,7 +74,7 @@ final readonly class LogoutReader
             throw LoginRejectedException::expired('samlp:LogoutRequest');
         }
 
-        $element = Xml::optional($request, Xml::ASSERTION, 'NameID') ?? throw LoginRejectedException::missingSubject('the logout request names no saml:NameID');
+        $element = Xml::optional(parent: $request, namespace: Xml::ASSERTION, name: 'NameID') ?? throw LoginRejectedException::missingSubject('the logout request names no saml:NameID');
 
         return new LogoutRequestReceived(
             id: Xml::attribute($request, 'ID'),
@@ -84,7 +84,7 @@ final readonly class LogoutReader
                 nameQualifier: Xml::optionalAttribute($element, 'NameQualifier'),
                 spNameQualifier: Xml::optionalAttribute($element, 'SPNameQualifier'),
             ),
-            sessionIndexes: array_map(Xml::text(...), Xml::all($request, Xml::PROTOCOL, 'SessionIndex')),
+            sessionIndexes: array_map(Xml::text(...), Xml::all(parent: $request, namespace: Xml::PROTOCOL, name: 'SessionIndex')),
             relayState: $relayState,
         );
     }
@@ -93,13 +93,13 @@ final readonly class LogoutReader
     {
         $message = $document->documentElement;
 
-        if ($message === null || !Xml::is($message, Xml::PROTOCOL, $name)) {
+        if ($message === null || !Xml::is(node: $message, namespace: Xml::PROTOCOL, name: $name)) {
             throw MessageRejectedException::unexpectedElement('samlp:' . $name, $message === null ? '' : Xml::name($message));
         }
 
         MessageReader::header($message);
-        MessageReader::issuer($message, $this->idp->entityId, required: true);
-        MessageReader::destination($message, (string) $this->sp->singleLogoutServiceUrl, signed: true);
+        MessageReader::issuer(element: $message, expected: $this->idp->entityId, required: true);
+        MessageReader::destination(message: $message, url: (string) $this->sp->singleLogoutServiceUrl, signed: true);
 
         return $message;
     }

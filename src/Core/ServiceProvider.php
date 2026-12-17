@@ -84,14 +84,14 @@ final readonly class ServiceProvider
         $verifier = new SignatureVerifier($policy->signatureAlgorithms, $policy->digestAlgorithms);
         $this->clock = $clock ?? new SystemClock();
         $this->messages = new MessageFactory($sp, $idp);
-        $this->redirect = new RedirectBinding($loader, $policy->maxMessageBytes, $policy->signatureAlgorithms);
+        $this->redirect = new RedirectBinding(loader: $loader, maxBytes: $policy->maxMessageBytes, algorithms: $policy->signatureAlgorithms);
         $this->post = new PostBinding($loader, $policy->maxMessageBytes);
-        $this->logouts = new LogoutReader($sp, $idp, $this->clock);
+        $this->logouts = new LogoutReader(sp: $sp, idp: $idp, clock: $this->clock);
         $this->responses = new LoginResponseReader(
             sp: $sp,
             idp: $idp,
             verifier: $verifier,
-            decrypter: new AssertionDecrypter($sp->decryptionCredentials, $policy->blockCiphers, $loader),
+            decrypter: new AssertionDecrypter(credentials: $sp->decryptionCredentials, ciphers: $policy->blockCiphers, loader: $loader),
             assertions: new AssertionReader($sp, $idp),
             replays: $replays,
             clock: $this->clock,
@@ -103,22 +103,22 @@ final readonly class ServiceProvider
     {
         $id = Ids::generate();
         $now = $this->clock->now();
-        $request = $this->messages->authnRequest($id, $now, $forceAuthn, $isPassive);
-        $pending = new PendingRequest($id, $now, $relayState);
+        $request = $this->messages->authnRequest(id: $id, now: $now, forceAuthn: $forceAuthn, isPassive: $isPassive);
+        $pending = new PendingRequest(id: $id, issuedAt: $now, relayState: $relayState);
         $credential = $this->sp->signAuthnRequests || $this->idp->wantAuthnRequestsSigned ? $this->signing() : null;
         $url = $this->idp->singleSignOnServiceUrl;
 
         if ($this->idp->singleSignOnBinding === Binding::HttpRedirect) {
-            $location = $this->redirect->encode($request, 'SAMLRequest', $url, $relayState, $credential, $this->sp->requestSignatureAlgorithm);
+            $location = $this->redirect->encode(message: $request, parameter: 'SAMLRequest', destination: $url, relayState: $relayState, credential: $credential, algorithm: $this->sp->requestSignatureAlgorithm);
 
             return new OutboundMessage(binding: Binding::HttpRedirect, url: $location, pending: $pending);
         }
 
         if ($credential !== null && $request->documentElement !== null) {
-            (new XmlSigner())->sign($request->documentElement, $credential, $this->sp->requestSignatureAlgorithm);
+            (new XmlSigner())->sign(element: $request->documentElement, credential: $credential, algorithm: $this->sp->requestSignatureAlgorithm);
         }
 
-        return $this->post->encode($request, 'SAMLRequest', $url, $relayState, $pending);
+        return $this->post->encode(message: $request, field: 'SAMLRequest', destination: $url, relayState: $relayState, pending: $pending);
     }
 
     /**
@@ -132,7 +132,7 @@ final readonly class ServiceProvider
             throw MessageRejectedException::bindingParameter('RelayState', 'does not match the pending request');
         }
 
-        return $this->responses->read($this->post->decode($samlResponse), $pending, $relayState);
+        return $this->responses->read(document: $this->post->decode($samlResponse), pending: $pending, relayState: $relayState);
     }
 
     /** A LogoutRequest for the subject of a login, over HTTP-Redirect; keep its pending request. */
@@ -142,16 +142,16 @@ final readonly class ServiceProvider
         $credential = $this->logoutCredential();
         $id = Ids::generate();
         $now = $this->clock->now();
-        $request = $this->messages->logoutRequest($id, $now, $url, $nameId, $sessionIndex);
-        $location = $this->redirect->encode($request, 'SAMLRequest', $url, $relayState, $credential, $this->sp->requestSignatureAlgorithm);
+        $request = $this->messages->logoutRequest(id: $id, now: $now, destination: $url, nameId: $nameId, sessionIndex: $sessionIndex);
+        $location = $this->redirect->encode(message: $request, parameter: 'SAMLRequest', destination: $url, relayState: $relayState, credential: $credential, algorithm: $this->sp->requestSignatureAlgorithm);
 
-        return new OutboundMessage(binding: Binding::HttpRedirect, url: $location, pending: new PendingRequest($id, $now, $relayState));
+        return new OutboundMessage(binding: Binding::HttpRedirect, url: $location, pending: new PendingRequest(id: $id, issuedAt: $now, relayState: $relayState));
     }
 
     /** Reads the identity provider's answer to logout(), from the raw query string of the request. */
     public function acceptLogoutResponse(string $rawQuery, PendingRequest $pending): void
     {
-        [$document, $relayState] = $this->redirect->decode($rawQuery, 'SAMLResponse', $this->idp->signingCertificates);
+        [$document, $relayState] = $this->redirect->decode(rawQuery: $rawQuery, parameter: 'SAMLResponse', certificates: $this->idp->signingCertificates);
 
         if ($relayState !== $pending->relayState) {
             throw MessageRejectedException::bindingParameter('RelayState', 'does not match the pending request');
@@ -163,7 +163,7 @@ final readonly class ServiceProvider
     /** Reads a logout the identity provider asks for, from the raw query string of the request. */
     public function acceptLogoutRequest(string $rawQuery): LogoutRequestReceived
     {
-        [$document, $relayState] = $this->redirect->decode($rawQuery, 'SAMLRequest', $this->idp->signingCertificates);
+        [$document, $relayState] = $this->redirect->decode(rawQuery: $rawQuery, parameter: 'SAMLRequest', certificates: $this->idp->signingCertificates);
 
         return $this->logouts->request($document, $relayState);
     }
@@ -172,8 +172,8 @@ final readonly class ServiceProvider
     public function logoutResponse(LogoutRequestReceived $request, bool $success = true): OutboundMessage
     {
         $url = $this->idp->logoutResponseUrl() ?? throw SamlConfigurationException::invalidSetting('singleLogoutServiceUrl', 'of the identity provider is required for logout');
-        $response = $this->messages->logoutResponse(Ids::generate(), $this->clock->now(), $url, $request->id, $success);
-        $location = $this->redirect->encode($response, 'SAMLResponse', $url, $request->relayState, $this->logoutCredential(), $this->sp->requestSignatureAlgorithm);
+        $response = $this->messages->logoutResponse(id: Ids::generate(), now: $this->clock->now(), destination: $url, inResponseTo: $request->id, success: $success);
+        $location = $this->redirect->encode(message: $response, parameter: 'SAMLResponse', destination: $url, relayState: $request->relayState, credential: $this->logoutCredential(), algorithm: $this->sp->requestSignatureAlgorithm);
 
         return new OutboundMessage(binding: Binding::HttpRedirect, url: $location);
     }

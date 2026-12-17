@@ -53,7 +53,8 @@ final class Keys
     {
         $key = openssl_pkey_new($options);
         \assert($key !== false);
-        $csr = openssl_csr_new(['commonName' => $name . '.example'], $key, ['digest_alg' => 'sha256']);
+        $signer = $key;
+        $csr = openssl_csr_new(['commonName' => $name . '.example'], $signer, ['digest_alg' => 'sha256']);
         \assert($csr !== false && $csr !== true);
         $certificate = openssl_csr_sign($csr, null, $key, 36500, ['digest_alg' => 'sha256']);
         \assert($certificate !== false);

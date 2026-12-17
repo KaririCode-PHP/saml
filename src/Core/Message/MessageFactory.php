@@ -53,7 +53,7 @@ final readonly class MessageFactory
 
     public function authnRequest(string $id, DateTimeImmutable $now, bool $forceAuthn, bool $isPassive): DOMDocument
     {
-        [$document, $request] = $this->message('samlp:AuthnRequest', $id, $now, $this->idp->singleSignOnServiceUrl);
+        [$document, $request] = $this->message(name: 'samlp:AuthnRequest', id: $id, now: $now, destination: $this->idp->singleSignOnServiceUrl);
         $request->setAttribute('AssertionConsumerServiceURL', $this->sp->assertionConsumerServiceUrl);
         $request->setAttribute('ProtocolBinding', Binding::HttpPost->value);
 
@@ -65,7 +65,7 @@ final readonly class MessageFactory
             $request->setAttribute('IsPassive', 'true');
         }
 
-        $policy = Xml::append($request, Xml::PROTOCOL, 'samlp:NameIDPolicy');
+        $policy = Xml::append(parent: $request, namespace: Xml::PROTOCOL, qualifiedName: 'samlp:NameIDPolicy');
 
         if ($this->sp->nameIdFormat !== null) {
             $policy->setAttribute('Format', $this->sp->nameIdFormat);
@@ -78,8 +78,8 @@ final readonly class MessageFactory
 
     public function logoutRequest(string $id, DateTimeImmutable $now, string $destination, NameId $nameId, ?string $sessionIndex): DOMDocument
     {
-        [$document, $request] = $this->message('samlp:LogoutRequest', $id, $now, $destination);
-        $element = Xml::append($request, Xml::ASSERTION, 'saml:NameID', $nameId->value);
+        [$document, $request] = $this->message(name: 'samlp:LogoutRequest', id: $id, now: $now, destination: $destination);
+        $element = Xml::append(parent: $request, namespace: Xml::ASSERTION, qualifiedName: 'saml:NameID', text: $nameId->value);
 
         foreach (['Format' => $nameId->format, 'NameQualifier' => $nameId->nameQualifier, 'SPNameQualifier' => $nameId->spNameQualifier] as $attribute => $value) {
             if ($value !== null) {
@@ -88,7 +88,7 @@ final readonly class MessageFactory
         }
 
         if ($sessionIndex !== null) {
-            Xml::append($request, Xml::PROTOCOL, 'samlp:SessionIndex', $sessionIndex);
+            Xml::append(parent: $request, namespace: Xml::PROTOCOL, qualifiedName: 'samlp:SessionIndex', text: $sessionIndex);
         }
 
         return $document;
@@ -96,13 +96,13 @@ final readonly class MessageFactory
 
     public function logoutResponse(string $id, DateTimeImmutable $now, string $destination, string $inResponseTo, bool $success): DOMDocument
     {
-        [$document, $response] = $this->message('samlp:LogoutResponse', $id, $now, $destination);
+        [$document, $response] = $this->message(name: 'samlp:LogoutResponse', id: $id, now: $now, destination: $destination);
         $response->setAttribute('InResponseTo', $inResponseTo);
-        $code = Xml::append(Xml::append($response, Xml::PROTOCOL, 'samlp:Status'), Xml::PROTOCOL, 'samlp:StatusCode');
+        $code = Xml::append(parent: Xml::append(parent: $response, namespace: Xml::PROTOCOL, qualifiedName: 'samlp:Status'), namespace: Xml::PROTOCOL, qualifiedName: 'samlp:StatusCode');
         $code->setAttribute('Value', $success ? self::SUCCESS : self::RESPONDER);
 
         if (!$success) {
-            Xml::append($code, Xml::PROTOCOL, 'samlp:StatusCode')->setAttribute('Value', self::PARTIAL_LOGOUT);
+            Xml::append(parent: $code, namespace: Xml::PROTOCOL, qualifiedName: 'samlp:StatusCode')->setAttribute('Value', self::PARTIAL_LOGOUT);
         }
 
         return $document;
@@ -116,12 +116,12 @@ final readonly class MessageFactory
         $document = new DOMDocument('1.0', 'UTF-8');
         $message = $document->createElementNS(Xml::PROTOCOL, $name);
         $document->appendChild($message);
-        $message->setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:saml', Xml::ASSERTION);
+        $message->setAttributeNS(namespace: 'http://www.w3.org/2000/xmlns/', qualifiedName: 'xmlns:saml', value: Xml::ASSERTION);
         $message->setAttribute('ID', $id);
         $message->setAttribute('Version', '2.0');
         $message->setAttribute('IssueInstant', Instant::format($now));
         $message->setAttribute('Destination', $destination);
-        Xml::append($message, Xml::ASSERTION, 'saml:Issuer', $this->sp->entityId);
+        Xml::append(parent: $message, namespace: Xml::ASSERTION, qualifiedName: 'saml:Issuer', text: $this->sp->entityId);
 
         return [$document, $message];
     }

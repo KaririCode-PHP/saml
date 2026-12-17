@@ -85,7 +85,7 @@ final readonly class RedirectBinding
         $raw = self::parameters($rawQuery, $parameter);
         $message = $raw[$parameter] ?? throw MessageRejectedException::bindingParameter($parameter, 'is missing');
         $relayState = isset($raw['RelayState']) ? self::relayState(rawurldecode($raw['RelayState'])) : null;
-        $this->verify($raw, $parameter, $certificates);
+        $this->verify(raw: $raw, parameter: $parameter, certificates: $certificates);
 
         $compressed = base64_decode(rawurldecode($message), true);
         $xml = $compressed === false || $compressed === '' ? null : $this->inflate($compressed);
@@ -136,7 +136,7 @@ final readonly class RedirectBinding
         $signature = base64_decode(rawurldecode($raw['Signature']), true);
 
         foreach ($certificates as $certificate) {
-            if (is_string($signature) && $certificate->verifies($signed, $signature, $algorithm)) {
+            if (is_string($signature) && $certificate->verifies(data: $signed, signature: $signature, algorithm: $algorithm)) {
                 return;
             }
         }

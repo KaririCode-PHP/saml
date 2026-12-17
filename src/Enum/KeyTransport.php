@@ -14,6 +14,9 @@ namespace KaririCode\Saml\Enum;
  * which is what PHP 8.4's OpenSSL binding decrypts. RSA PKCS #1 v1.5 key
  * transport is refused (ADR-003).
  *
+ * Backed (ARFA 1.3 E-003): the value is the URI that names the key
+ * transport in SAML messages and metadata, read and written as it is.
+ *
  * Preconditions: none.
  *
  * Thread-safety: an enum.

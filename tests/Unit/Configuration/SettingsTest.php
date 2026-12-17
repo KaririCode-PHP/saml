@@ -48,9 +48,12 @@ final class SettingsTest extends TestCase
     public static function badSettings(): iterable
     {
         yield 'no signature algorithm' => ['signatureAlgorithms', static fn(): SecurityPolicy => new SecurityPolicy(signatureAlgorithms: [])];
+        // @phpstan-ignore argument.type (the wrong type on purpose)
         yield 'a signature algorithm given by its URI' => ['signatureAlgorithms', static fn(): SecurityPolicy => new SecurityPolicy(signatureAlgorithms: [SignatureAlgorithm::RsaSha256->value])];
+        // @phpstan-ignore argument.type (the wrong type on purpose)
         yield 'a map of signature algorithms' => ['signatureAlgorithms', static fn(): SecurityPolicy => new SecurityPolicy(signatureAlgorithms: ['a' => SignatureAlgorithm::RsaSha256])];
         yield 'no digest' => ['digestAlgorithms', static fn(): SecurityPolicy => new SecurityPolicy(digestAlgorithms: [])];
+        // @phpstan-ignore argument.type (the wrong type on purpose)
         yield 'a digest of the wrong type' => ['digestAlgorithms', static fn(): SecurityPolicy => new SecurityPolicy(digestAlgorithms: [SignatureAlgorithm::RsaSha256])];
         yield 'no cipher' => ['blockCiphers', static fn(): SecurityPolicy => new SecurityPolicy(blockCiphers: [])];
         yield 'a negative clock skew' => ['clockSkew', static fn(): SecurityPolicy => new SecurityPolicy(clockSkew: -1)];
@@ -70,7 +73,9 @@ final class SettingsTest extends TestCase
         yield 'signed requests without key' => ['signingCredential', static fn(): ServiceProviderSettings => new ServiceProviderSettings(Idp::SP_ENTITY, Idp::ACS, signAuthnRequests: true)];
         yield 'logout without key' => ['signingCredential', static fn(): ServiceProviderSettings => new ServiceProviderSettings(Idp::SP_ENTITY, Idp::ACS, Idp::SP_SLO)];
         yield 'an RSA algorithm for an EC key' => ['requestSignatureAlgorithm', static fn(): ServiceProviderSettings => new ServiceProviderSettings(Idp::SP_ENTITY, Idp::ACS, signingCredential: Keys::credential('sp-ec', ec: true))];
+        // @phpstan-ignore argument.type (the wrong type on purpose)
         yield 'decryption keys in a map' => ['decryptionCredentials', static fn(): ServiceProviderSettings => new ServiceProviderSettings(Idp::SP_ENTITY, Idp::ACS, decryptionCredentials: ['a' => Keys::credential('sp')])];
+        // @phpstan-ignore argument.type (the wrong type on purpose)
         yield 'a decryption key of the wrong type' => ['decryptionCredentials', static fn(): ServiceProviderSettings => new ServiceProviderSettings(Idp::SP_ENTITY, Idp::ACS, decryptionCredentials: [Keys::certificate('sp')])];
         yield 'encryption required without decryption key' => ['decryptionCredentials', static fn(): ServiceProviderSettings => new ServiceProviderSettings(Idp::SP_ENTITY, Idp::ACS, security: new SecurityPolicy(wantAssertionsEncrypted: true))];
         yield 'an identity provider without entity ID' => ['entityId', static fn(): IdentityProviderSettings => new IdentityProviderSettings('', Idp::SSO, [Idp::certificate()])];
@@ -79,7 +84,9 @@ final class SettingsTest extends TestCase
         yield 'a relative identity provider logout service' => ['singleLogoutServiceUrl', static fn(): IdentityProviderSettings => new IdentityProviderSettings(Idp::ENTITY, Idp::SSO, [Idp::certificate()], singleLogoutServiceUrl: 'slo')];
         yield 'a relative logout response service' => ['singleLogoutServiceUrl', static fn(): IdentityProviderSettings => new IdentityProviderSettings(Idp::ENTITY, Idp::SSO, [Idp::certificate()], singleLogoutResponseUrl: 'slo')];
         yield 'no signing certificate' => ['signingCertificates', static fn(): IdentityProviderSettings => new IdentityProviderSettings(Idp::ENTITY, Idp::SSO, [])];
+        // @phpstan-ignore argument.type (the wrong type on purpose)
         yield 'signing certificates in a map' => ['signingCertificates', static fn(): IdentityProviderSettings => new IdentityProviderSettings(Idp::ENTITY, Idp::SSO, ['a' => Idp::certificate()])];
+        // @phpstan-ignore argument.type (the wrong type on purpose)
         yield 'a signing certificate of the wrong type' => ['signingCertificates', static fn(): IdentityProviderSettings => new IdentityProviderSettings(Idp::ENTITY, Idp::SSO, [Idp::certificate(), 'pem'])];
     }
 

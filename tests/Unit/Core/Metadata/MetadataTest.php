@@ -122,14 +122,14 @@ final class MetadataTest extends TestCase
         self::assertSame(['true', 'false'], [$xpath->evaluate('string(//md:SPSSODescriptor/@AuthnRequestsSigned)'), $xpath->evaluate('string(//md:SPSSODescriptor/@WantAssertionsSigned)')]);
         self::assertSame(
             ['KeyDescriptor', 'KeyDescriptor', 'KeyDescriptor', 'SingleLogoutService', 'NameIDFormat', 'AssertionConsumerService'],
-            array_map(static fn(\DOMNode $node): string => (string) $node->localName, iterator_to_array(self::nodes($xpath, '//md:SPSSODescriptor/*'))),
+            array_map(static fn(\DOMNode|\DOMNameSpaceNode $node): string => (string) $node->localName, iterator_to_array(self::nodes($xpath, '//md:SPSSODescriptor/*'))),
             'the order of the schema',
         );
-        self::assertSame(['signing', 'encryption', 'encryption'], array_map(static fn(\DOMNode $node): string => (string) $node->nodeValue, iterator_to_array(self::nodes($xpath, '//md:KeyDescriptor/@use'))));
+        self::assertSame(['signing', 'encryption', 'encryption'], array_map(static fn(\DOMNode|\DOMNameSpaceNode $node): string => (string) $node->nodeValue, iterator_to_array(self::nodes($xpath, '//md:KeyDescriptor/@use'))));
         self::assertSame(Keys::certificate('next-sp')->base64, $xpath->evaluate('string(//md:KeyDescriptor[3]//ds:X509Certificate)'));
         self::assertSame(
             [BlockCipher::Aes256Gcm->value, BlockCipher::Aes128Cbc->value, 'http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p'],
-            array_map(static fn(\DOMNode $node): string => (string) $node->nodeValue, iterator_to_array(self::nodes($xpath, '//md:KeyDescriptor[2]/md:EncryptionMethod/@Algorithm'))),
+            array_map(static fn(\DOMNode|\DOMNameSpaceNode $node): string => (string) $node->nodeValue, iterator_to_array(self::nodes($xpath, '//md:KeyDescriptor[2]/md:EncryptionMethod/@Algorithm'))),
         );
         self::assertSame([self::REDIRECT, Idp::SP_SLO], [$xpath->evaluate('string(//md:SingleLogoutService/@Binding)'), $xpath->evaluate('string(//md:SingleLogoutService/@Location)')]);
         self::assertSame('urn:oasis:names:tc:SAML:2.0:nameid-format:persistent', $xpath->evaluate('string(//md:NameIDFormat)'));
@@ -146,7 +146,7 @@ final class MetadataTest extends TestCase
     {
         $xpath = self::xpath((new MetadataWriter())->serviceProvider(new ServiceProviderSettings(Idp::SP_ENTITY, Idp::ACS)));
 
-        self::assertSame(['AssertionConsumerService'], array_map(static fn(\DOMNode $node): string => (string) $node->localName, iterator_to_array(self::nodes($xpath, '//md:SPSSODescriptor/*'))));
+        self::assertSame(['AssertionConsumerService'], array_map(static fn(\DOMNode|\DOMNameSpaceNode $node): string => (string) $node->localName, iterator_to_array(self::nodes($xpath, '//md:SPSSODescriptor/*'))));
         self::assertSame(['false', 'true'], [$xpath->evaluate('string(//md:SPSSODescriptor/@AuthnRequestsSigned)'), $xpath->evaluate('string(//md:SPSSODescriptor/@WantAssertionsSigned)')]);
     }
 
@@ -161,7 +161,7 @@ final class MetadataTest extends TestCase
         return $xpath;
     }
 
-    /** @return \DOMNodeList<\DOMNode> */
+    /** @return \DOMNodeList<\DOMNameSpaceNode|\DOMNode> */
     private static function nodes(DOMXPath $xpath, string $query): \DOMNodeList
     {
         $nodes = $xpath->query($query);

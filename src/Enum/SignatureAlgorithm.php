@@ -13,6 +13,9 @@ namespace KaririCode\Saml\Enum;
  * RFC 9231 §2.3. SHA-1 and every other algorithm are refused: the
  * allowlist of a service provider is a subset of these cases (ADR-002).
  *
+ * Backed (ARFA 1.3 E-003): the value is the URI that names the signature
+ * algorithm in SAML messages and metadata, read and written as it is.
+ *
  * Preconditions: none.
  *
  * Thread-safety: an enum.

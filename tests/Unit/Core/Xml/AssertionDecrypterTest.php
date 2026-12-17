@@ -145,7 +145,7 @@ final class AssertionDecrypterTest extends TestCase
     public function everyFailureAfterTheAlgorithmCheckLooksTheSame(string $cipher, array $options, ?array $credentials = null): void
     {
         $decrypter = new AssertionDecrypter($credentials ?? [Keys::credential('sp')], BlockCipher::cases(), new XmlLoader(262144));
-        $encrypted = self::encrypted($options['plaintext'] ?? self::ASSERTION, $cipher, $options);
+        $encrypted = self::encrypted(\is_string($options['plaintext'] ?? null) ? $options['plaintext'] : self::ASSERTION, $cipher, $options);
 
         $exception = Rejection::expect(SamlCode::DecryptionFailed, static fn(): array => $decrypter->decrypt($encrypted), SignatureRejectedException::class);
         self::assertSame(SignatureRejectedException::decryptionFailed()->getMessage(), $exception->getMessage());

@@ -59,7 +59,7 @@ final readonly class MessageReader
 
     public static function issuer(DOMElement $element, string $expected, bool $required): string
     {
-        $issuer = Xml::optional($element, Xml::ASSERTION, 'Issuer');
+        $issuer = Xml::optional(parent: $element, namespace: Xml::ASSERTION, name: 'Issuer');
 
         if ($issuer === null) {
             return $required ? throw MessageRejectedException::missingElement('saml:Issuer', Xml::name($element)) : $expected;
@@ -94,16 +94,16 @@ final readonly class MessageReader
 
     public static function status(DOMElement $message): void
     {
-        $status = Xml::one($message, Xml::PROTOCOL, 'Status');
-        $code = Xml::one($status, Xml::PROTOCOL, 'StatusCode');
+        $status = Xml::one(parent: $message, namespace: Xml::PROTOCOL, name: 'Status');
+        $code = Xml::one(parent: $status, namespace: Xml::PROTOCOL, name: 'StatusCode');
         $codes = [];
 
-        for ($current = $code; $current !== null; $current = Xml::optional($current, Xml::PROTOCOL, 'StatusCode')) {
+        for ($current = $code; $current !== null; $current = Xml::optional(parent: $current, namespace: Xml::PROTOCOL, name: 'StatusCode')) {
             $codes[] = Xml::attribute($current, 'Value');
         }
 
         if ($codes[0] !== Xml::SUCCESS) {
-            $message = Xml::optional($status, Xml::PROTOCOL, 'StatusMessage');
+            $message = Xml::optional(parent: $status, namespace: Xml::PROTOCOL, name: 'StatusMessage');
 
             throw LoginRejectedException::status($codes, $message === null ? null : Xml::text($message));
         }

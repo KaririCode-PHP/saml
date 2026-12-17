@@ -51,7 +51,7 @@ final readonly class EcdsaSignature
     public static function fromDer(string $der, int $size): string
     {
         $offset = 0;
-        self::expect($der, $offset, "\x30");
+        self::expect(der: $der, offset: $offset, tag: "\x30");
         self::readLength($der, $offset);
         $r = self::readInteger($der, $offset);
         $s = self::readInteger($der, $offset);
@@ -77,7 +77,7 @@ final readonly class EcdsaSignature
 
     private static function readInteger(string $der, int &$offset): string
     {
-        self::expect($der, $offset, "\x02");
+        self::expect(der: $der, offset: $offset, tag: "\x02");
         $length = self::readLength($der, $offset);
         $bytes = substr($der, $offset, $length);
         $offset += $length;

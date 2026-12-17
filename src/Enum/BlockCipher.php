@@ -14,6 +14,9 @@ namespace KaririCode\Saml\Enum;
  * signature on the plaintext is open to the padding-oracle attack on XML
  * Encryption (ADR-003).
  *
+ * Backed (ARFA 1.3 E-003): the value is the URI that names the block
+ * cipher in SAML messages and metadata, read and written as it is.
+ *
  * Preconditions: none.
  *
  * Thread-safety: an enum.

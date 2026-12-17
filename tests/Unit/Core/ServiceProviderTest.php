@@ -218,17 +218,22 @@ final class ServiceProviderTest extends TestCase
         $provider = $this->provider();
         $now = $this->clock->now();
         $pending = new PendingRequest('_logout1', $now, 'back');
-        $provider->acceptLogoutResponse(Idp::redirect(Idp::logoutResponse($now, '_logout1'), 'SAMLResponse', 'back'), $pending);
+        $accept = static function (string $query) use ($provider, $pending): bool {
+            $provider->acceptLogoutResponse($query, $pending);
 
-        Rejection::expect(SamlCode::BindingParameter, static fn(): mixed => $provider->acceptLogoutResponse(Idp::redirect(Idp::logoutResponse($now, '_logout1'), 'SAMLResponse', 'other'), $pending));
-        Rejection::expect(SamlCode::BindingParameter, static fn(): mixed => $provider->acceptLogoutResponse(Idp::redirect(Idp::logoutResponse($now, '_logout1'), 'SAMLResponse'), $pending));
-        Rejection::expect(SamlCode::InResponseToMismatch, static fn(): mixed => $provider->acceptLogoutResponse(Idp::redirect(Idp::logoutResponse($now, '_other'), 'SAMLResponse', 'back'), $pending), LoginRejectedException::class);
-        Rejection::expect(SamlCode::StatusNotSuccess, static fn(): mixed => $provider->acceptLogoutResponse(Idp::redirect(Idp::logoutResponse($now, '_logout1', 'urn:oasis:names:tc:SAML:2.0:status:Responder'), 'SAMLResponse', 'back'), $pending));
-        Rejection::expect(SamlCode::SignatureMissing, static fn(): mixed => $provider->acceptLogoutResponse(Idp::redirect(Idp::logoutResponse($now, '_logout1'), 'SAMLResponse', 'back', signer: false), $pending), SignatureRejectedException::class);
-        Rejection::expect(SamlCode::SignatureInvalid, static fn(): mixed => $provider->acceptLogoutResponse(Idp::redirect(Idp::logoutResponse($now, '_logout1'), 'SAMLResponse', 'back', signer: Keys::credential('attacker')), $pending));
-        Rejection::expect(SamlCode::DestinationMismatch, static fn(): mixed => $provider->acceptLogoutResponse(Idp::redirect(Idp::logoutResponse($now, '_logout1', destination: 'https://sp.example/other'), 'SAMLResponse', 'back'), $pending));
-        Rejection::expect(SamlCode::IssuerMismatch, static fn(): mixed => $provider->acceptLogoutResponse(Idp::redirect(Idp::logoutResponse($now, '_logout1', issuer: 'https://evil.example'), 'SAMLResponse', 'back'), $pending));
-        Rejection::expect(SamlCode::UnexpectedElement, static fn(): mixed => $provider->acceptLogoutResponse(Idp::redirect(Idp::logoutRequest($now), 'SAMLResponse', 'back'), $pending));
+            return true;
+        };
+
+        $accept(Idp::redirect(Idp::logoutResponse($now, '_logout1'), 'SAMLResponse', 'back'));
+        Rejection::expect(SamlCode::BindingParameter, static fn(): bool => $accept(Idp::redirect(Idp::logoutResponse($now, '_logout1'), 'SAMLResponse', 'other')));
+        Rejection::expect(SamlCode::BindingParameter, static fn(): bool => $accept(Idp::redirect(Idp::logoutResponse($now, '_logout1'), 'SAMLResponse')));
+        Rejection::expect(SamlCode::InResponseToMismatch, static fn(): bool => $accept(Idp::redirect(Idp::logoutResponse($now, '_other'), 'SAMLResponse', 'back')), LoginRejectedException::class);
+        Rejection::expect(SamlCode::StatusNotSuccess, static fn(): bool => $accept(Idp::redirect(Idp::logoutResponse($now, '_logout1', 'urn:oasis:names:tc:SAML:2.0:status:Responder'), 'SAMLResponse', 'back')));
+        Rejection::expect(SamlCode::SignatureMissing, static fn(): bool => $accept(Idp::redirect(Idp::logoutResponse($now, '_logout1'), 'SAMLResponse', 'back', signer: false)), SignatureRejectedException::class);
+        Rejection::expect(SamlCode::SignatureInvalid, static fn(): bool => $accept(Idp::redirect(Idp::logoutResponse($now, '_logout1'), 'SAMLResponse', 'back', signer: Keys::credential('attacker'))));
+        Rejection::expect(SamlCode::DestinationMismatch, static fn(): bool => $accept(Idp::redirect(Idp::logoutResponse($now, '_logout1', destination: 'https://sp.example/other'), 'SAMLResponse', 'back')));
+        Rejection::expect(SamlCode::IssuerMismatch, static fn(): bool => $accept(Idp::redirect(Idp::logoutResponse($now, '_logout1', issuer: 'https://evil.example'), 'SAMLResponse', 'back')));
+        Rejection::expect(SamlCode::UnexpectedElement, static fn(): bool => $accept(Idp::redirect(Idp::logoutRequest($now), 'SAMLResponse', 'back')));
     }
 
     #[Test]

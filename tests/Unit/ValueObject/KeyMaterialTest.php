@@ -32,8 +32,8 @@ final class KeyMaterialTest extends TestCase
     {
         [, $pem] = Keys::rsa('idp');
         $certificate = Certificate::fromPem("text before\n" . $pem . "text after");
-        preg_match('/-----BEGIN CERTIFICATE-----(.+)-----END CERTIFICATE-----/s', $pem, $match);
-        $der = (string) base64_decode((string) preg_replace('/\s+/', '', $match[1]), true);
+        self::assertSame(1, preg_match('/-----BEGIN CERTIFICATE-----(.+)-----END CERTIFICATE-----/s', $pem, $match));
+        $der = (string) base64_decode((string) preg_replace('/\s+/', '', $match[1] ?? ''), true);
 
         self::assertSame(base64_encode($der), $certificate->base64);
         self::assertSame(hash('sha256', $der), $certificate->fingerprint);
@@ -166,4 +166,3 @@ final class KeyMaterialTest extends TestCase
         }
     }
 }
-

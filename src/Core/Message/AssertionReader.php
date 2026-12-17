@@ -11,7 +11,6 @@ use KaririCode\Saml\Configuration\ServiceProviderSettings;
 use KaririCode\Saml\Core\Instant;
 use KaririCode\Saml\Core\Xml\Xml;
 use KaririCode\Saml\Exception\LoginRejectedException;
-use KaririCode\Saml\Exception\MessageRejectedException;
 use KaririCode\Saml\ValueObject\Attribute;
 use KaririCode\Saml\ValueObject\NameId;
 
@@ -59,11 +58,11 @@ final readonly class AssertionReader
         $id = Xml::attribute($assertion, 'ID');
         MessageReader::version($assertion);
         Instant::parse(Xml::attribute($assertion, 'IssueInstant'), 'IssueInstant');
-        $issuer = MessageReader::issuer($assertion, $this->idp->entityId, required: true);
-        $subject = Xml::one($assertion, Xml::ASSERTION, 'Subject');
+        $issuer = MessageReader::issuer(element: $assertion, expected: $this->idp->entityId, required: true);
+        $subject = Xml::one(parent: $assertion, namespace: Xml::ASSERTION, name: 'Subject');
         $nameId = self::nameId($subject);
-        $confirmedUntil = $this->bearer($subject, $inResponseTo, $now);
-        $validUntil = $this->conditions(Xml::one($assertion, Xml::ASSERTION, 'Conditions'), $now);
+        $confirmedUntil = $this->bearer(subject: $subject, inResponseTo: $inResponseTo, now: $now);
+        $validUntil = $this->conditions(Xml::one(parent: $assertion, namespace: Xml::ASSERTION, name: 'Conditions'), $now);
         [$authnInstant, $sessionIndex, $sessionEnd, $context] = $this->authnStatement($assertion, $now);
 
         return new AssertionFacts(
@@ -82,12 +81,12 @@ final readonly class AssertionReader
     private static function nameId(DOMElement $subject): NameId
     {
         foreach (['EncryptedID', 'BaseID'] as $other) {
-            if (Xml::optional($subject, Xml::ASSERTION, $other) !== null) {
+            if (Xml::optional(parent: $subject, namespace: Xml::ASSERTION, name: $other) !== null) {
                 throw LoginRejectedException::missingSubject("saml:{$other} is not read, only saml:NameID");
             }
         }
 
-        $element = Xml::optional($subject, Xml::ASSERTION, 'NameID') ?? throw LoginRejectedException::missingSubject('saml:Subject holds no saml:NameID');
+        $element = Xml::optional(parent: $subject, namespace: Xml::ASSERTION, name: 'NameID') ?? throw LoginRejectedException::missingSubject('saml:Subject holds no saml:NameID');
         $value = Xml::text($element);
 
         if ($value === '') {
@@ -107,13 +106,13 @@ final readonly class AssertionReader
     {
         $reason = 'the subject has no bearer confirmation';
 
-        foreach (Xml::all($subject, Xml::ASSERTION, 'SubjectConfirmation') as $confirmation) {
+        foreach (Xml::all(parent: $subject, namespace: Xml::ASSERTION, name: 'SubjectConfirmation') as $confirmation) {
             if ($confirmation->getAttribute('Method') !== Xml::BEARER) {
                 continue;
             }
 
-            $data = Xml::optional($confirmation, Xml::ASSERTION, 'SubjectConfirmationData');
-            $reason = $data === null ? 'the bearer confirmation has no data' : $this->bearerFails($data, $inResponseTo, $now);
+            $data = Xml::optional(parent: $confirmation, namespace: Xml::ASSERTION, name: 'SubjectConfirmationData');
+            $reason = $data === null ? 'the bearer confirmation has no data' : $this->bearerFails(data: $data, inResponseTo: $inResponseTo, now: $now);
 
             if ($reason === null && $data !== null) {
                 return Instant::parse($data->getAttribute('NotOnOrAfter'), 'NotOnOrAfter');
@@ -176,7 +175,7 @@ final readonly class AssertionReader
 
             if ($condition->localName === 'AudienceRestriction') {
                 ++$restrictions;
-                $audiences = array_map(Xml::text(...), Xml::all($condition, Xml::ASSERTION, 'Audience'));
+                $audiences = array_map(Xml::text(...), Xml::all(parent: $condition, namespace: Xml::ASSERTION, name: 'Audience'));
 
                 if (!in_array(needle: $this->sp->entityId, haystack: $audiences, strict: true)) {
                     throw LoginRejectedException::audience($this->sp->entityId);
@@ -194,7 +193,7 @@ final readonly class AssertionReader
      */
     private function authnStatement(DOMElement $assertion, DateTimeImmutable $now): array
     {
-        $statement = Xml::all($assertion, Xml::ASSERTION, 'AuthnStatement')[0] ?? throw LoginRejectedException::noAuthnStatement();
+        $statement = Xml::all(parent: $assertion, namespace: Xml::ASSERTION, name: 'AuthnStatement')[0] ?? throw LoginRejectedException::noAuthnStatement();
         $instant = Instant::parse(Xml::attribute($statement, 'AuthnInstant'), 'AuthnInstant');
         $end = Xml::optionalAttribute($statement, 'SessionNotOnOrAfter');
         $sessionEnd = $end === null ? null : Instant::parse($end, 'SessionNotOnOrAfter');
@@ -203,8 +202,8 @@ final readonly class AssertionReader
             throw LoginRejectedException::expired('saml:AuthnStatement');
         }
 
-        $context = Xml::optional($statement, Xml::ASSERTION, 'AuthnContext');
-        $classRef = $context === null ? null : Xml::optional($context, Xml::ASSERTION, 'AuthnContextClassRef');
+        $context = Xml::optional(parent: $statement, namespace: Xml::ASSERTION, name: 'AuthnContext');
+        $classRef = $context === null ? null : Xml::optional(parent: $context, namespace: Xml::ASSERTION, name: 'AuthnContextClassRef');
 
         return [$instant, Xml::optionalAttribute($statement, 'SessionIndex'), $sessionEnd, $classRef === null ? null : Xml::text($classRef)];
     }
@@ -216,10 +215,10 @@ final readonly class AssertionReader
     {
         $attributes = [];
 
-        foreach (Xml::all($assertion, Xml::ASSERTION, 'AttributeStatement') as $statement) {
-            foreach (Xml::all($statement, Xml::ASSERTION, 'Attribute') as $element) {
+        foreach (Xml::all(parent: $assertion, namespace: Xml::ASSERTION, name: 'AttributeStatement') as $statement) {
+            foreach (Xml::all(parent: $statement, namespace: Xml::ASSERTION, name: 'Attribute') as $element) {
                 $name = Xml::attribute($element, 'Name');
-                $values = array_map(Xml::text(...), Xml::all($element, Xml::ASSERTION, 'AttributeValue'));
+                $values = array_map(Xml::text(...), Xml::all(parent: $element, namespace: Xml::ASSERTION, name: 'AttributeValue'));
                 $known = $attributes[$name] ?? null;
 
                 $attributes[$name] = new Attribute(

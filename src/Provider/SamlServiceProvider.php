@@ -49,7 +49,7 @@ final readonly class SamlServiceProvider implements ContainerProvider
     #[Override]
     public function register(BindableContainer $container): void
     {
-        $container->instance(ServiceProvider::class, new ServiceProvider($this->sp, $this->idp, $this->replays, $this->clock));
+        $container->instance(ServiceProvider::class, new ServiceProvider(sp: $this->sp, idp: $this->idp, replays: $this->replays, clock: $this->clock));
         $container->instance(MetadataReader::class, new MetadataReader());
     }
 

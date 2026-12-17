@@ -62,11 +62,11 @@ final readonly class MetadataReader
 
             return new IdentityProviderSettings(
                 entityId: Xml::attribute($entity, 'entityID'),
-                singleSignOnServiceUrl: self::location($descriptor, 'SingleSignOnService', Binding::HttpRedirect) ?? self::location($descriptor, 'SingleSignOnService', Binding::HttpPost) ?? throw SamlConfigurationException::invalidMetadata('it has no single sign-on service over HTTP-Redirect or HTTP-POST'),
+                singleSignOnServiceUrl: self::location(descriptor: $descriptor, service: 'SingleSignOnService', binding: Binding::HttpRedirect) ?? self::location(descriptor: $descriptor, service: 'SingleSignOnService', binding: Binding::HttpPost) ?? throw SamlConfigurationException::invalidMetadata('it has no single sign-on service over HTTP-Redirect or HTTP-POST'),
                 signingCertificates: self::certificates($descriptor),
-                singleSignOnBinding: self::location($descriptor, 'SingleSignOnService', Binding::HttpRedirect) === null ? Binding::HttpPost : Binding::HttpRedirect,
-                singleLogoutServiceUrl: self::location($descriptor, 'SingleLogoutService', Binding::HttpRedirect),
-                singleLogoutResponseUrl: self::location($descriptor, 'SingleLogoutService', Binding::HttpRedirect, 'ResponseLocation'),
+                singleSignOnBinding: self::location(descriptor: $descriptor, service: 'SingleSignOnService', binding: Binding::HttpRedirect) === null ? Binding::HttpPost : Binding::HttpRedirect,
+                singleLogoutServiceUrl: self::location(descriptor: $descriptor, service: 'SingleLogoutService', binding: Binding::HttpRedirect),
+                singleLogoutResponseUrl: self::location(descriptor: $descriptor, service: 'SingleLogoutService', binding: Binding::HttpRedirect, attribute: 'ResponseLocation'),
                 wantAuthnRequestsSigned: $descriptor->getAttribute('WantAuthnRequestsSigned') === 'true',
             );
         } catch (SamlConfigurationException $error) {
@@ -78,7 +78,7 @@ final readonly class MetadataReader
 
     private static function entity(DOMElement $root, ?string $entityId): ?DOMElement
     {
-        $candidates = Xml::is($root, Xml::METADATA, 'EntityDescriptor') ? [$root] : (Xml::is($root, Xml::METADATA, 'EntitiesDescriptor') ? Xml::all($root, Xml::METADATA, 'EntityDescriptor') : []);
+        $candidates = Xml::is(node: $root, namespace: Xml::METADATA, name: 'EntityDescriptor') ? [$root] : (Xml::is(node: $root, namespace: Xml::METADATA, name: 'EntitiesDescriptor') ? Xml::all(parent: $root, namespace: Xml::METADATA, name: 'EntityDescriptor') : []);
         $matching = array_values(array_filter($candidates, static fn(DOMElement $entity): bool => $entityId === null || $entity->getAttribute('entityID') === $entityId));
 
         if (count($matching) > 1) {
@@ -90,7 +90,7 @@ final readonly class MetadataReader
 
     private static function descriptor(DOMElement $entity): ?DOMElement
     {
-        foreach (Xml::all($entity, Xml::METADATA, 'IDPSSODescriptor') as $descriptor) {
+        foreach (Xml::all(parent: $entity, namespace: Xml::METADATA, name: 'IDPSSODescriptor') as $descriptor) {
             if (in_array(needle: self::PROTOCOL_SUPPORT, haystack: preg_split('/\s+/', $descriptor->getAttribute('protocolSupportEnumeration')) ?: [], strict: true)) {
                 return $descriptor;
             }
@@ -101,7 +101,7 @@ final readonly class MetadataReader
 
     private static function location(DOMElement $descriptor, string $service, Binding $binding, string $attribute = 'Location'): ?string
     {
-        foreach (Xml::all($descriptor, Xml::METADATA, $service) as $endpoint) {
+        foreach (Xml::all(parent: $descriptor, namespace: Xml::METADATA, name: $service) as $endpoint) {
             if ($endpoint->getAttribute('Binding') === $binding->value && $endpoint->hasAttribute($attribute)) {
                 return $endpoint->getAttribute($attribute);
             }
@@ -117,13 +117,13 @@ final readonly class MetadataReader
     {
         $certificates = [];
 
-        foreach (Xml::all($descriptor, Xml::METADATA, 'KeyDescriptor') as $key) {
+        foreach (Xml::all(parent: $descriptor, namespace: Xml::METADATA, name: 'KeyDescriptor') as $key) {
             if (!in_array(needle: $key->getAttribute('use'), haystack: ['', 'signing'], strict: true)) {
                 continue;
             }
 
-            foreach (Xml::all(Xml::one($key, Xml::DSIG, 'KeyInfo'), Xml::DSIG, 'X509Data') as $data) {
-                foreach (Xml::all($data, Xml::DSIG, 'X509Certificate') as $certificate) {
+            foreach (Xml::all(parent: Xml::one(parent: $key, namespace: Xml::DSIG, name: 'KeyInfo'), namespace: Xml::DSIG, name: 'X509Data') as $data) {
+                foreach (Xml::all(parent: $data, namespace: Xml::DSIG, name: 'X509Certificate') as $certificate) {
                     $certificates[] = Certificate::fromBase64($certificate->textContent);
                 }
             }

@@ -138,7 +138,7 @@ final class SignatureVerifierTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{SamlCode, Closure(DOMElement): void}>
+     * @return iterable<string, array{SamlCode, Closure(DOMElement): mixed}>
      */
     public static function forgeries(): iterable
     {
@@ -208,7 +208,7 @@ final class SignatureVerifierTest extends TestCase
     }
 
     /**
-     * @param Closure(DOMElement): void $forge
+     * @param Closure(DOMElement): mixed $forge
      */
     #[Test]
     #[DataProvider('forgeries')]
@@ -246,7 +246,7 @@ final class SignatureVerifierTest extends TestCase
         self::assertTrue(self::verifier()->verify($alone, [Idp::certificate()]), 'exclusive canonicalization ignores the context');
     }
 
-    /** @return Closure(DOMElement): void */
+    /** @return Closure(DOMElement): mixed */
     private static function duplicate(string $attribute): Closure
     {
         return static function (DOMElement $element) use ($attribute): void {

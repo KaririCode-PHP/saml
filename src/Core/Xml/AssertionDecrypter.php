@@ -66,7 +66,7 @@ final readonly class AssertionDecrypter
      */
     public function decrypt(DOMElement $encrypted): array
     {
-        $data = Xml::one($encrypted, Xml::XENC, 'EncryptedData');
+        $data = Xml::one(parent: $encrypted, namespace: Xml::XENC, name: 'EncryptedData');
         $type = Xml::optionalAttribute($data, 'Type');
 
         if ($type !== null && $type !== self::ELEMENT_TYPE) {
@@ -82,7 +82,7 @@ final readonly class AssertionDecrypter
             $key = $credential->privateKey->unwrap($wrapped);
 
             if ($key !== null && strlen($key) === $cipher->keyLength()) {
-                return [$this->assertion($encrypted, self::open($cipher, $key, $content)), $cipher];
+                return [$this->assertion($encrypted, self::open(cipher: $cipher, key: $key, content: $content)), $cipher];
             }
         }
 
@@ -91,7 +91,7 @@ final readonly class AssertionDecrypter
 
     private function cipher(DOMElement $data): BlockCipher
     {
-        $method = Xml::one($data, Xml::XENC, 'EncryptionMethod');
+        $method = Xml::one(parent: $data, namespace: Xml::XENC, name: 'EncryptionMethod');
         $cipher = BlockCipher::tryFrom($method->getAttribute('Algorithm'));
 
         if ($cipher === null || !in_array(needle: $cipher, haystack: $this->ciphers, strict: true)) {
@@ -104,20 +104,20 @@ final readonly class AssertionDecrypter
     /** xenc:EncryptedKey, inside ds:KeyInfo or next to xenc:EncryptedData. */
     private function encryptedKey(DOMElement $encrypted, DOMElement $data): DOMElement
     {
-        $keyInfo = Xml::optional($data, Xml::DSIG, 'KeyInfo');
+        $keyInfo = Xml::optional(parent: $data, namespace: Xml::DSIG, name: 'KeyInfo');
         $keys = [
-            ...($keyInfo === null ? [] : Xml::all($keyInfo, Xml::XENC, 'EncryptedKey')),
-            ...Xml::all($encrypted, Xml::XENC, 'EncryptedKey'),
+            ...($keyInfo === null ? [] : Xml::all(parent: $keyInfo, namespace: Xml::XENC, name: 'EncryptedKey')),
+            ...Xml::all(parent: $encrypted, namespace: Xml::XENC, name: 'EncryptedKey'),
         ];
 
         if (count($keys) !== 1) {
             throw MessageRejectedException::missingElement('xenc:EncryptedKey', 'saml:EncryptedAssertion');
         }
 
-        $method = Xml::one($keys[0], Xml::XENC, 'EncryptionMethod');
+        $method = Xml::one(parent: $keys[0], namespace: Xml::XENC, name: 'EncryptionMethod');
         $transport = KeyTransport::tryFrom($method->getAttribute('Algorithm'));
-        $digest = Xml::optional($method, Xml::DSIG, 'DigestMethod');
-        $mgf = Xml::optional($method, Xml::XENC11, 'MGF');
+        $digest = Xml::optional(parent: $method, namespace: Xml::DSIG, name: 'DigestMethod');
+        $mgf = Xml::optional(parent: $method, namespace: Xml::XENC11, name: 'MGF');
 
         if (
             $transport === null
@@ -168,7 +168,7 @@ final readonly class AssertionDecrypter
                 continue;
             }
 
-            if ($assertion !== null || !Xml::is($node, Xml::ASSERTION, 'Assertion')) {
+            if ($assertion !== null || !Xml::is(node: $node, namespace: Xml::ASSERTION, name: 'Assertion')) {
                 throw SignatureRejectedException::decryptionFailed();
             }
 
@@ -197,7 +197,7 @@ final readonly class AssertionDecrypter
 
     private static function cipherValue(DOMElement $element): string
     {
-        $value = Xml::one(Xml::one($element, Xml::XENC, 'CipherData'), Xml::XENC, 'CipherValue');
+        $value = Xml::one(parent: Xml::one(parent: $element, namespace: Xml::XENC, name: 'CipherData'), namespace: Xml::XENC, name: 'CipherValue');
         $decoded = base64_decode((string) preg_replace('/\s+/', '', $value->textContent), true);
 
         if ($decoded === false || $decoded === '') {

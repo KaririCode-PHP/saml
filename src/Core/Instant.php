@@ -43,7 +43,7 @@ final readonly class Instant
         }
 
         $seconds = substr($value, 0, 19);
-        $instant = DateTimeImmutable::createFromFormat('!' . self::FORMAT, $seconds, new DateTimeZone('UTC'));
+        $instant = DateTimeImmutable::createFromFormat(format: '!' . self::FORMAT, datetime: $seconds, timezone: new DateTimeZone('UTC'));
 
         if ($instant === false || $instant->format(self::FORMAT) !== $seconds) {
             throw MessageRejectedException::invalidTimestamp($attribute, $value);

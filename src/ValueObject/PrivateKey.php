@@ -32,7 +32,7 @@ use SensitiveParameter;
  *
  *     $key = PrivateKey::fromPem(file_get_contents('sp.key'));
  *
- * References: ADR-002; ADR-003; ASVS 5.0 V11.
+ * References: ADR-002; ADR-003; ASVS 5.0 V11.3.1, V11.6.1.
  *
  * @api
  */

@@ -46,24 +46,24 @@ final readonly class XmlSigner
         $digest = base64_encode(hash('sha256', (string) $element->C14N(exclusive: true, withComments: false), true));
 
         $signature = $document->createElementNS(Xml::DSIG, 'ds:Signature');
-        $signedInfo = self::add($document, $signature, 'SignedInfo');
-        self::add($document, $signedInfo, 'CanonicalizationMethod')->setAttribute('Algorithm', Xml::EXC_C14N);
-        self::add($document, $signedInfo, 'SignatureMethod')->setAttribute('Algorithm', $algorithm->value);
-        $reference = self::add($document, $signedInfo, 'Reference');
+        $signedInfo = self::add(document: $document, parent: $signature, name: 'SignedInfo');
+        self::add(document: $document, parent: $signedInfo, name: 'CanonicalizationMethod')->setAttribute('Algorithm', Xml::EXC_C14N);
+        self::add(document: $document, parent: $signedInfo, name: 'SignatureMethod')->setAttribute('Algorithm', $algorithm->value);
+        $reference = self::add(document: $document, parent: $signedInfo, name: 'Reference');
         $reference->setAttribute('URI', '#' . $element->getAttribute('ID'));
-        $transforms = self::add($document, $reference, 'Transforms');
-        self::add($document, $transforms, 'Transform')->setAttribute('Algorithm', Xml::ENVELOPED);
-        self::add($document, $transforms, 'Transform')->setAttribute('Algorithm', Xml::EXC_C14N);
-        self::add($document, $reference, 'DigestMethod')->setAttribute('Algorithm', DigestAlgorithm::Sha256->value);
-        self::add($document, $reference, 'DigestValue', $digest);
+        $transforms = self::add(document: $document, parent: $reference, name: 'Transforms');
+        self::add(document: $document, parent: $transforms, name: 'Transform')->setAttribute('Algorithm', Xml::ENVELOPED);
+        self::add(document: $document, parent: $transforms, name: 'Transform')->setAttribute('Algorithm', Xml::EXC_C14N);
+        self::add(document: $document, parent: $reference, name: 'DigestMethod')->setAttribute('Algorithm', DigestAlgorithm::Sha256->value);
+        self::add(document: $document, parent: $reference, name: 'DigestValue', text: $digest);
 
-        $issuer = Xml::optional($element, Xml::ASSERTION, 'Issuer');
+        $issuer = Xml::optional(parent: $element, namespace: Xml::ASSERTION, name: 'Issuer');
         $element->insertBefore($signature, $issuer === null ? $element->firstChild : $issuer->nextSibling);
 
         $value = $credential->privateKey->sign((string) $signedInfo->C14N(exclusive: true, withComments: false), $algorithm);
-        self::add($document, $signature, 'SignatureValue', base64_encode($value));
-        $data = self::add($document, self::add($document, $signature, 'KeyInfo'), 'X509Data');
-        self::add($document, $data, 'X509Certificate', $credential->certificate->base64);
+        self::add(document: $document, parent: $signature, name: 'SignatureValue', text: base64_encode($value));
+        $data = self::add(document: $document, parent: self::add(document: $document, parent: $signature, name: 'KeyInfo'), name: 'X509Data');
+        self::add(document: $document, parent: $data, name: 'X509Certificate', text: $credential->certificate->base64);
     }
 
     private static function add(DOMDocument $document, DOMElement $parent, string $name, string $text = ''): DOMElement

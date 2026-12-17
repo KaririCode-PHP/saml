@@ -67,7 +67,7 @@ final readonly class Xml
     /** The only such child, or null; two of them are a malformed message. */
     public static function optional(DOMElement $parent, string $namespace, string $name): ?DOMElement
     {
-        $found = self::all($parent, $namespace, $name);
+        $found = self::all(parent: $parent, namespace: $namespace, name: $name);
 
         if (count($found) > 1) {
             throw MessageRejectedException::missingElement($name, self::name($parent));
@@ -79,7 +79,7 @@ final readonly class Xml
     /** The only such child; none or two of them are a malformed message. */
     public static function one(DOMElement $parent, string $namespace, string $name): DOMElement
     {
-        return self::optional($parent, $namespace, $name) ?? throw MessageRejectedException::missingElement($name, self::name($parent));
+        return self::optional(parent: $parent, namespace: $namespace, name: $name) ?? throw MessageRejectedException::missingElement($name, self::name($parent));
     }
 
     /** The first element child, or null. */

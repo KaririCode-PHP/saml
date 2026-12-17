@@ -67,18 +67,18 @@ final readonly class LoginResponseReader
     {
         $response = $document->documentElement;
 
-        if ($response === null || !Xml::is($response, Xml::PROTOCOL, 'Response')) {
+        if ($response === null || !Xml::is(node: $response, namespace: Xml::PROTOCOL, name: 'Response')) {
             throw MessageRejectedException::unexpectedElement('samlp:Response', $response === null ? '' : Xml::name($response));
         }
 
         $responseId = MessageReader::header($response);
         $responseSigned = $this->verifier->verify($response, $this->idp->signingCertificates);
-        MessageReader::destination($response, $this->sp->assertionConsumerServiceUrl, $responseSigned);
-        MessageReader::issuer($response, $this->idp->entityId, required: false);
+        MessageReader::destination(message: $response, url: $this->sp->assertionConsumerServiceUrl, signed: $responseSigned);
+        MessageReader::issuer(element: $response, expected: $this->idp->entityId, required: false);
         MessageReader::status($response);
         $inResponseTo = $this->inResponseTo($response, $pending);
-        $assertion = $this->assertion($document, $response, $responseSigned);
-        $facts = $this->assertions->read($assertion, $inResponseTo, $this->clock->now());
+        $assertion = $this->assertion(document: $document, response: $response, responseSigned: $responseSigned);
+        $facts = $this->assertions->read(assertion: $assertion, inResponseTo: $inResponseTo, now: $this->clock->now());
 
         if (!$this->replays->consume($facts->id, $facts->keepUntil)) {
             throw LoginRejectedException::replayed($facts->id);
@@ -117,8 +117,8 @@ final readonly class LoginResponseReader
     /** The one assertion, decrypted and verified. */
     private function assertion(DOMDocument $document, DOMElement $response, bool $responseSigned): DOMElement
     {
-        $plain = Xml::all($response, Xml::ASSERTION, 'Assertion');
-        $encrypted = Xml::all($response, Xml::ASSERTION, 'EncryptedAssertion');
+        $plain = Xml::all(parent: $response, namespace: Xml::ASSERTION, name: 'Assertion');
+        $encrypted = Xml::all(parent: $response, namespace: Xml::ASSERTION, name: 'EncryptedAssertion');
         $total = $document->getElementsByTagNameNS(Xml::ASSERTION, 'Assertion')->length
             + $document->getElementsByTagNameNS(Xml::ASSERTION, 'EncryptedAssertion')->length;
 
