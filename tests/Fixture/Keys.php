@@ -33,6 +33,16 @@ final class Keys
         return self::$pairs["ec-{$name}-{$curve}"] ??= self::pair($name, ['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => $curve]);
     }
 
+    /**
+     * A DSA pair, a key type SAML signs with nowhere.
+     *
+     * @return array{string, string}
+     */
+    public static function dsa(string $name): array
+    {
+        return self::$pairs["dsa-{$name}"] ??= self::pair($name, ['private_key_type' => OPENSSL_KEYTYPE_DSA, 'private_key_bits' => 1024]);
+    }
+
     public static function credential(string $name, bool $ec = false, string $curve = 'prime256v1'): Credential
     {
         [$key, $certificate] = $ec ? self::ec($name, $curve) : self::rsa($name);

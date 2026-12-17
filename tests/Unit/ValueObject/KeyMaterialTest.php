@@ -49,6 +49,7 @@ final class KeyMaterialTest extends TestCase
         yield 'not a certificate' => [static fn(): Certificate => Certificate::fromBase64(base64_encode('not a certificate'))];
         yield 'an RSA key of 1024 bits' => [static fn(): Certificate => Certificate::fromPem(Keys::rsa('weak', 1024)[1])];
         yield 'a curve outside the allowlist' => [static fn(): Certificate => Certificate::fromPem(Keys::ec('k1', 'secp256k1')[1])];
+        yield 'a DSA key' => [static fn(): Certificate => Certificate::fromPem(Keys::dsa('dsa')[1])];
     }
 
     /** @param \Closure(): Certificate $read */
