@@ -81,6 +81,24 @@ final class PostBindingTest extends TestCase
         Rejection::expect(SamlCode::MessageTooLarge, static fn(): DOMDocument => $binding->decode(str_repeat('AAAA', intdiv($limit, 4))));
     }
 
+    #[Test]
+    public function theSizeIsCheckedBeforeTheFieldIsDecoded(): void
+    {
+        $binding = new PostBinding(new XmlLoader(4096), 4096);
+        $limit = intdiv(4096 * 4, 3) + 4096;
+
+        Rejection::expect(SamlCode::MessageTooLarge, static fn(): DOMDocument => $binding->decode(str_repeat('*', $limit + 1)));
+        Rejection::expect(SamlCode::InvalidEncoding, static fn(): DOMDocument => $binding->decode(str_repeat('*', $limit)));
+    }
+
+    #[Test]
+    public function theFormEscapesQuotesAndBrokenUtf8(): void
+    {
+        $message = new OutboundMessage(Binding::HttpPost, 'https://idp.example/sso', ['RelayState' => "a'b\xE9"]);
+
+        self::assertStringContainsString("name=\"RelayState\" value=\"a&apos;b\u{FFFD}\"", $message->html());
+    }
+
     private static function binding(): PostBinding
     {
         return new PostBinding(new XmlLoader(262144), 262144);

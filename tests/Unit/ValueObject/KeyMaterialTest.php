@@ -77,6 +77,12 @@ final class KeyMaterialTest extends TestCase
         self::assertFalse($ec->certificate->verifies('data', substr($raw, 1), SignatureAlgorithm::EcdsaSha256));
         self::assertFalse($ec->certificate->verifies('data', $raw . "\0", SignatureAlgorithm::EcdsaSha256));
         self::assertFalse($ec->certificate->verifies('data', strrev($raw), SignatureAlgorithm::EcdsaSha256));
+
+        $key = openssl_pkey_get_private(Keys::ec('idp-ec')[0]);
+        \assert($key !== false);
+        self::assertTrue(openssl_sign('data', $der, $key, 'sha256'));
+        self::assertIsString($der);
+        self::assertFalse($ec->certificate->verifies('data', $der, SignatureAlgorithm::RsaSha256), 'an EC key verifies no RSA algorithm');
     }
 
     #[Test]
@@ -151,6 +157,9 @@ final class KeyMaterialTest extends TestCase
         self::assertSame("\x30\x06\x02\x01\x00\x02\x01\x00", EcdsaSignature::toDer("\x00\x00"));
         self::assertSame("\x00\x01\x00\x02", EcdsaSignature::fromDer("\x30\x06\x02\x01\x01\x02\x01\x02", 2));
         self::assertSame("\x00\x80\x00\xFF", EcdsaSignature::fromDer("\x30\x08\x02\x02\x00\x80\x02\x02\x00\xFF", 2));
+
+        $half = "\x00\x00\x00\x00" . str_repeat("\x01", 62);
+        self::assertSame("\x30\x81\x80\x02\x3E", substr(EcdsaSignature::toDer($half . $half), 0, 5), 'a length of 128 takes the long form');
 
         $long = str_repeat("\x7F", 66) . str_repeat("\x01", 66);
         $der = EcdsaSignature::toDer($long);

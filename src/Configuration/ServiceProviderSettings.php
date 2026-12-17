@@ -56,8 +56,8 @@ final readonly class ServiceProviderSettings
         public SignatureAlgorithm $requestSignatureAlgorithm = SignatureAlgorithm::RsaSha256,
         public SecurityPolicy $security = new SecurityPolicy(),
     ) {
-        if (preg_match('/\A.{1,1024}\z/su', $entityId) !== 1 || trim($entityId) !== $entityId) {
-            throw SamlConfigurationException::invalidSetting('entityId', 'must hold 1 to 1024 characters, without surrounding spaces');
+        if (preg_match('/\A[^\x00-\x20\x7F]{1,1024}\z/u', $entityId) !== 1) {
+            throw SamlConfigurationException::invalidSetting('entityId', 'must hold 1 to 1024 characters, without spaces or control characters');
         }
 
         Url::absolute($assertionConsumerServiceUrl, 'assertionConsumerServiceUrl');

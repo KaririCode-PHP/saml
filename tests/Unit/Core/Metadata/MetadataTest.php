@@ -150,6 +150,15 @@ final class MetadataTest extends TestCase
         self::assertSame(['false', 'true'], [$xpath->evaluate('string(//md:SPSSODescriptor/@AuthnRequestsSigned)'), $xpath->evaluate('string(//md:SPSSODescriptor/@WantAssertionsSigned)')]);
     }
 
+    #[Test]
+    public function signingKeysAreFoundAfterAnEncryptionKey(): void
+    {
+        $key = static fn(string $use, string $name): string => '<md:KeyDescriptor use="' . $use . '"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>' . Keys::certificate($name)->base64 . '</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>';
+        $settings = (new MetadataReader())->identityProvider(self::idp(keys: $key('encryption', 'enc') . $key('signing', 'idp')));
+
+        self::assertSame([Idp::certificate()->fingerprint], array_map(static fn($certificate): string => $certificate->fingerprint, $settings->signingCertificates));
+    }
+
     private static function xpath(string $xml): DOMXPath
     {
         $document = new DOMDocument();

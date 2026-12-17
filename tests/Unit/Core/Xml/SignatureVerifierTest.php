@@ -174,6 +174,7 @@ final class SignatureVerifierTest extends TestCase
             Dom::find($element, 'NameID')->setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:id', '_a1');
             Forge::sign($element);
         }];
+        yield 'the enveloped transform alone' => [SamlCode::AlgorithmNotAllowed, static fn(DOMElement $element) => Forge::sign($element, ['transforms' => [Xml::ENVELOPED]])];
         yield 'no enveloped transform' => [SamlCode::AlgorithmNotAllowed, static fn(DOMElement $element) => Forge::sign($element, ['transforms' => [Xml::EXC_C14N]])];
         yield 'the transforms in another order' => [SamlCode::AlgorithmNotAllowed, static fn(DOMElement $element) => Forge::sign($element, ['transforms' => [Xml::EXC_C14N, Xml::ENVELOPED]])];
         yield 'an XPath transform' => [SamlCode::AlgorithmNotAllowed, static fn(DOMElement $element) => Forge::sign($element, ['transforms' => [Xml::ENVELOPED, Forge::XPATH, Xml::EXC_C14N]])];
@@ -244,6 +245,31 @@ final class SignatureVerifierTest extends TestCase
 
         self::assertTrue(self::verifier()->verify($element, [Idp::certificate()]));
         self::assertTrue(self::verifier()->verify($alone, [Idp::certificate()]), 'exclusive canonicalization ignores the context');
+    }
+
+    #[Test]
+    public function theSignerDigestsWithoutCommentsAndWritesTheDsPrefix(): void
+    {
+        $element = self::element();
+        Dom::find($element, 'NameID')->appendChild(Xml::document($element)->createComment(' a note '));
+        (new XmlSigner())->sign($element, Idp::credential(), SignatureAlgorithm::RsaSha256);
+
+        self::assertTrue(self::verifier()->verify($element, [Idp::certificate()]));
+        self::assertSame(['ds:Signature', 'ds:SignedInfo', 'ds:SignatureValue', 'ds:KeyInfo'], [
+            Xml::all($element, Xml::DSIG, 'Signature')[0]->nodeName,
+            Dom::find($element, 'SignedInfo')->nodeName,
+            Dom::find($element, 'SignatureValue')->nodeName,
+            Dom::find($element, 'KeyInfo')->nodeName,
+        ]);
+    }
+
+    #[Test]
+    public function aValueThatIsNoBase64IsNamed(): void
+    {
+        $element = self::element();
+        Forge::sign($element, ['digestValue' => '!!']);
+
+        self::assertSame('[SAML_4826] The signature is malformed: ds:DigestValue is not base64.', Rejection::expect(SamlCode::MalformedSignature, static fn(): bool => self::verifier()->verify($element, [Idp::certificate()]))->getMessage());
     }
 
     /** @return Closure(DOMElement): mixed */

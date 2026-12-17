@@ -62,6 +62,8 @@ final class SettingsTest extends TestCase
         yield 'a message limit over 10 MiB' => ['maxMessageBytes', static fn(): SecurityPolicy => new SecurityPolicy(maxMessageBytes: 10485761)];
         yield 'an empty entity ID' => ['entityId', static fn(): ServiceProviderSettings => new ServiceProviderSettings('', Idp::ACS)];
         yield 'an entity ID of 1025 characters' => ['entityId', static fn(): ServiceProviderSettings => new ServiceProviderSettings(str_repeat('é', 1025), Idp::ACS)];
+        yield 'an entity ID with a space inside' => ['entityId', static fn(): ServiceProviderSettings => new ServiceProviderSettings('https://sp.example/a b', Idp::ACS)];
+        yield 'an entity ID with a tab inside' => ['entityId', static fn(): IdentityProviderSettings => new IdentityProviderSettings("https://idp\t.example", Idp::SSO, [Idp::certificate()])];
         yield 'an entity ID with spaces around' => ['entityId', static fn(): ServiceProviderSettings => new ServiceProviderSettings(' https://sp.example ', Idp::ACS)];
         yield 'a relative consumer service' => ['assertionConsumerServiceUrl', static fn(): ServiceProviderSettings => new ServiceProviderSettings(Idp::SP_ENTITY, '/acs')];
         yield 'a consumer service of another scheme' => ['assertionConsumerServiceUrl', static fn(): ServiceProviderSettings => new ServiceProviderSettings(Idp::SP_ENTITY, 'ftp://sp.example/acs')];
@@ -96,6 +98,17 @@ final class SettingsTest extends TestCase
     public function aBadSettingIsNamed(string $setting, Closure $build): void
     {
         self::assertStringContainsString('"' . $setting . '"', Rejection::expect(SamlCode::InvalidSetting, $build)->getMessage());
+    }
+
+    #[Test]
+    public function aListSettingNamesTheTypeItWants(): void
+    {
+        self::assertSame(
+            '[SAML_4880] The setting "signatureAlgorithms" must be a non-empty list of SignatureAlgorithm cases.',
+            Rejection::expect(SamlCode::InvalidSetting, static fn(): SecurityPolicy => new SecurityPolicy(signatureAlgorithms: []))->getMessage(),
+        );
+        self::assertSame(str_repeat('é', 1024), (new IdentityProviderSettings(str_repeat('é', 1024), Idp::SSO, [Idp::certificate()]))->entityId);
+        self::assertSame('urn:example:idp', (new IdentityProviderSettings('urn:example:idp', Idp::SSO, [Idp::certificate()]))->entityId);
     }
 
     #[Test]

@@ -302,6 +302,26 @@ final class LoginResponseTest extends TestCase
         self::assertNull(self::provider($clock)->acceptLogin($declared, null, new PendingRequest(Idp::REQUEST, $clock->now()))->authnContextClassRef);
     }
 
+    #[Test]
+    public function whiteSpaceAndCommentsBetweenConditionsAreSkipped(): void
+    {
+        $clock = new FixedClock();
+        $conditions = "\n  <!-- audience -->\n  <saml:AudienceRestriction>\n    <saml:Audience>" . Idp::SP_ENTITY . "</saml:Audience>\n  </saml:AudienceRestriction>\n";
+        $response = Idp::response($clock->now(), assertion: Dom::content('Conditions', $conditions));
+
+        self::assertSame('_assertion1', self::provider($clock)->acceptLogin($response, null, new PendingRequest(Idp::REQUEST, $clock->now()))->assertionId);
+    }
+
+    #[Test]
+    public function aMessageOfAnotherKindIsNamedInTheRefusal(): void
+    {
+        $clock = new FixedClock();
+        $logout = base64_encode(Idp::logoutResponse($clock->now(), Idp::REQUEST));
+
+        $exception = Rejection::expect(SamlCode::UnexpectedElement, static fn(): Login => self::provider($clock)->acceptLogin($logout, null, new PendingRequest(Idp::REQUEST, $clock->now())));
+        self::assertSame('[SAML_4805] Expected "samlp:Response", found "samlp:LogoutResponse".', $exception->getMessage());
+    }
+
     private static function provider(FixedClock $clock, SecurityPolicy $policy = new SecurityPolicy()): ServiceProvider
     {
         return new ServiceProvider(Idp::sp($policy, decrypt: true), Idp::settings(), new InMemoryReplayCache($clock), $clock);

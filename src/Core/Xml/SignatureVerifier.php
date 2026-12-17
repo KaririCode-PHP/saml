@@ -236,7 +236,7 @@ final readonly class SignatureVerifier
             return [$algorithm, null];
         }
 
-        $prefixes = preg_split('/\s+/', trim($inclusive->getAttribute('PrefixList')), -1, PREG_SPLIT_NO_EMPTY);
+        $prefixes = preg_split('/\s+/', $inclusive->getAttribute('PrefixList'), -1, PREG_SPLIT_NO_EMPTY);
 
         return [$algorithm, $prefixes === false || $prefixes === [] ? null : $prefixes];
     }

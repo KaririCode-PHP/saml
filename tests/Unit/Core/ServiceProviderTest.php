@@ -297,6 +297,21 @@ final class ServiceProviderTest extends TestCase
         self::assertSame(Idp::SP_ENTITY, $document->documentElement?->getAttribute('entityID'));
     }
 
+    #[Test]
+    public function aLogoutMessageNamesItsIssuerAndDestinationAndIsSaml2(): void
+    {
+        $provider = $this->provider();
+        $now = $this->clock->now();
+        $request = Idp::logoutRequest($now);
+        $read = static fn(string $xml): LogoutRequestReceived => $provider->acceptLogoutRequest(Idp::redirect($xml, 'SAMLRequest'));
+
+        Rejection::expect(SamlCode::UnexpectedElement, static fn(): LogoutRequestReceived => $read((string) preg_replace('#<saml:Issuer>[^<]*</saml:Issuer>#', '', $request)));
+        Rejection::expect(SamlCode::DestinationMismatch, static fn(): LogoutRequestReceived => $read(str_replace(' Destination="' . Idp::SP_SLO . '"', '', $request)));
+        Rejection::expect(SamlCode::UnsupportedVersion, static fn(): LogoutRequestReceived => $read(str_replace('Version="2.0"', 'Version="1.1"', $request)));
+        Rejection::expect(SamlCode::MissingAttribute, static fn(): LogoutRequestReceived => $read(str_replace('ID="_logout-request1"', '', $request)));
+        self::assertSame('[SAML_4805] Expected "samlp:LogoutRequest", found "samlp:LogoutResponse".', Rejection::expect(SamlCode::UnexpectedElement, static fn(): LogoutRequestReceived => $read(Idp::logoutResponse($now, '_x')))->getMessage());
+    }
+
     private function provider(): ServiceProvider
     {
         return new ServiceProvider(Idp::sp(), Idp::settings(), new InMemoryReplayCache($this->clock), $this->clock);

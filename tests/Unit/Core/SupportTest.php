@@ -67,7 +67,9 @@ final class SupportTest extends TestCase
         set_error_handler($handler);
 
         try {
+            error_clear_last();
             self::assertFalse(Quietly::run(static fn(): mixed => gzinflate('not deflate')));
+            self::assertNull(error_get_last(), 'the warning is handled, not passed on');
             self::assertSame(7, Quietly::run(static fn(): int => 7));
             self::assertSame($handler, set_error_handler(null));
         } finally {

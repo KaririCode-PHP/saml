@@ -162,6 +162,18 @@ final class AssertionDecrypterTest extends TestCase
         Rejection::expect(SamlCode::UnexpectedElement, static fn(): array => self::decrypter()->decrypt($document->documentElement));
     }
 
+    #[Test]
+    public function cbcPaddingOfOneAndOfAWholeBlockIsRemoved(): void
+    {
+        foreach ([15 => 1, 0 => 16] as $remainder => $padding) {
+            $plaintext = self::ASSERTION . str_repeat(' ', (16 + $remainder - \strlen(self::ASSERTION) % 16) % 16);
+            self::assertSame($remainder, \strlen($plaintext) % 16);
+            [$assertion] = self::decrypter()->decrypt(self::encrypted($plaintext, BlockCipher::Aes128Cbc->value));
+
+            self::assertSame('_a1', $assertion->getAttribute('ID'), "a padding of {$padding}");
+        }
+    }
+
     private static function decrypter(): AssertionDecrypter
     {
         return new AssertionDecrypter([Keys::credential('sp')], BlockCipher::cases(), new XmlLoader(262144));

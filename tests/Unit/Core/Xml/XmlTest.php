@@ -156,7 +156,38 @@ final class XmlTest extends TestCase
     {
         self::assertSame('2026-12-17T10:00:00Z', Instant::format(Instant::parse('2026-12-17T10:00:00.999999999Z', 'x')));
         self::assertSame('UTC', Instant::parse('2026-12-17T10:00:00Z', 'x')->getTimezone()->getName());
+        self::assertSame('000000', Instant::parse('2026-12-17T10:00:00.5Z', 'x')->format('u'));
         self::assertSame('2026-12-17T13:00:00Z', Instant::format(new \DateTimeImmutable('2026-12-17T10:00:00-03:00')));
+    }
+
+    #[Test]
+    public function theLoaderAcceptsUtf8InAnyCaseAndQuote(): void
+    {
+        $loader = new XmlLoader(4096);
+
+        foreach (['<?xml version="1.0" encoding="UTF-8"?><x/>', "<?xml version='1.0' encoding='Utf-8'?><x/>"] as $xml) {
+            self::assertSame('x', $loader->load($xml)->documentElement?->localName);
+        }
+    }
+
+    #[Test]
+    public function theLoaderNeitherReadsNorLeavesOtherErrors(): void
+    {
+        $before = libxml_use_internal_errors(true);
+
+        try {
+            (new DOMDocument())->loadXML('<unclosed>');
+            self::assertNotSame([], libxml_get_errors(), 'an error of someone else is pending');
+            self::assertSame('x', (new XmlLoader(4096))->load('<x/>')->documentElement?->localName);
+
+            $message = Rejection::expect(SamlCode::MalformedXml, static fn(): DOMDocument => (new XmlLoader(4096))->load('<x>'))->getMessage();
+            self::assertSame([], libxml_get_errors(), 'the loader clears what it caused');
+            self::assertStringNotContainsString("\n", $message);
+            self::assertMatchesRegularExpression('/\A\[SAML_4802\] The SAML message is not well-formed XML: \S.*\S\.\z/', $message);
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($before);
+        }
     }
 
     private static function root(string $xml): DOMElement

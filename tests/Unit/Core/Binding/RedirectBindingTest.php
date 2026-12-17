@@ -145,6 +145,22 @@ final class RedirectBindingTest extends TestCase
         self::assertSame($xml, $document->saveXML($document->documentElement));
     }
 
+    #[Test]
+    public function equalsSignsInAValueAreKept(): void
+    {
+        $xml = self::MESSAGE;
+
+        while (!str_ends_with(base64_encode((string) gzdeflate($xml)), '=')) {
+            $xml = str_replace('/>', ' />', $xml);
+        }
+
+        $raw = 'SAMLResponse=' . str_replace('%3D', '=', rawurlencode(base64_encode((string) gzdeflate($xml)))) . '&RelayState=a=b';
+        [$document, $relayState] = self::binding()->decode(self::signed($raw), 'SAMLResponse', [Idp::certificate()]);
+
+        self::assertSame('_r1', $document->documentElement?->getAttribute('ID'));
+        self::assertSame('a=b', $relayState);
+    }
+
     private static function binding(): RedirectBinding
     {
         return new RedirectBinding(new XmlLoader(262144), 262144, [SignatureAlgorithm::RsaSha256, SignatureAlgorithm::RsaSha512, SignatureAlgorithm::EcdsaSha256]);

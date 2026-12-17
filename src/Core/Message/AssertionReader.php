@@ -112,14 +112,23 @@ final readonly class AssertionReader
             }
 
             $data = Xml::optional(parent: $confirmation, namespace: Xml::ASSERTION, name: 'SubjectConfirmationData');
-            $reason = $data === null ? 'the bearer confirmation has no data' : $this->bearerFails(data: $data, inResponseTo: $inResponseTo, now: $now);
 
-            if ($reason === null && $data !== null) {
+            if ($data === null) {
+                $reason = 'the bearer confirmation has no data';
+
+                continue;
+            }
+
+            $failure = $this->bearerFails(data: $data, inResponseTo: $inResponseTo, now: $now);
+
+            if ($failure === null) {
                 return Instant::parse($data->getAttribute('NotOnOrAfter'), 'NotOnOrAfter');
             }
+
+            $reason = $failure;
         }
 
-        throw LoginRejectedException::noBearerConfirmation($reason ?? 'no bearer confirmation holds');
+        throw LoginRejectedException::noBearerConfirmation($reason);
     }
 
     /** Why the confirmation data does not hold, or null when it holds. */
@@ -162,7 +171,7 @@ final readonly class AssertionReader
 
     private function audiences(DOMElement $conditions): void
     {
-        $restrictions = 0;
+        $restricted = false;
 
         foreach ($conditions->childNodes as $condition) {
             if (!$condition instanceof DOMElement) {
@@ -174,7 +183,7 @@ final readonly class AssertionReader
             }
 
             if ($condition->localName === 'AudienceRestriction') {
-                ++$restrictions;
+                $restricted = true;
                 $audiences = array_map(Xml::text(...), Xml::all(parent: $condition, namespace: Xml::ASSERTION, name: 'Audience'));
 
                 if (!in_array(needle: $this->sp->entityId, haystack: $audiences, strict: true)) {
@@ -183,7 +192,7 @@ final readonly class AssertionReader
             }
         }
 
-        if ($restrictions === 0) {
+        if (!$restricted) {
             throw LoginRejectedException::audience($this->sp->entityId);
         }
     }
