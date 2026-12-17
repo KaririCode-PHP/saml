@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Saml\Tests\Unit\Exception;
 
-use KaririCode\Exception\Contract\ErrorCode;
+use KaririCode\Exception\ErrorCode;
 use KaririCode\Saml\Enum\Binding;
 use KaririCode\Saml\Enum\BlockCipher;
 use KaririCode\Saml\Enum\DigestAlgorithm;
