@@ -35,11 +35,10 @@
         "ext-openssl": "*",
         "ext-zlib": "*",
         "kariricode/exception": "^2.1.13",
-        "psr/clock": "^1.0",
-        "psr/http-message": "^2.0"
+        "psr/clock": "^1.0"
     },
     "suggest": {
-        "kariricode/http": "A PSR-7 implementation to read the requests the bindings take (^5.0)"
+        "kariricode/http": "A PSR-7 implementation; the README shows how its requests feed the bindings (^5.0)"
     },
     "autoload": {
         "psr-4": {

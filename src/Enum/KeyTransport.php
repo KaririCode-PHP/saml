@@ -1,0 +1,35 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Saml\Enum;
+
+// ── Enum: KeyTransport ───────────────────────────────────────────────
+// How the key of an encrypted assertion is wrapped for the SP.
+// ─────────────────────────────────────────────────────────────────────
+
+/**
+ * RSA-OAEP, by the URI of XML Encryption 1.0 (MGF1 with SHA-1) and of 1.1;
+ * both are read with SHA-1 as the OAEP digest and as the MGF1 digest,
+ * which is what PHP 8.4's OpenSSL binding decrypts. RSA PKCS #1 v1.5 key
+ * transport is refused (ADR-003).
+ *
+ * Preconditions: none.
+ *
+ * Thread-safety: an enum.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     KeyTransport::from('http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p');
+ *
+ * References: ADR-003; XML Encryption 1.1 §5.5.2.
+ *
+ * @api
+ */
+enum KeyTransport: string
+{
+    case RsaOaepMgf1p = 'http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p';
+    case RsaOaep = 'http://www.w3.org/2009/xmlenc11#rsa-oaep';
+}
