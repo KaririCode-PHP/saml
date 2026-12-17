@@ -36,3 +36,8 @@ with a strict XML signature verifier and an assertion decrypter of its own.
   kariricode/exception 2.1.13
   ([ADR-006](docs/adr/ADR-006-exceptions-and-the-saml-code-block.md)).
 - `SamlServiceProvider` for a kariricode/contract container.
+- The conformance suite: Specification 4.6.0 over `src/`, named arguments
+  (§30), the project structure (§31) and the code block registry; the
+  attack tests and the signxml interoperability fixtures.
+
+[1.0.0]: https://github.com/KaririCode-PHP/saml/releases/tag/v1.0.0
