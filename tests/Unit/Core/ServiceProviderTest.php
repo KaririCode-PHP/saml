@@ -146,6 +146,9 @@ final class ServiceProviderTest extends TestCase
 
         $exception = Rejection::expect(SamlCode::InvalidSetting, static fn(): OutboundMessage => $provider->login(), SamlConfigurationException::class);
         self::assertStringContainsString('signingCredential', $exception->getMessage());
+
+        $post = new ServiceProvider($sp, Idp::settings(binding: Binding::HttpPost, wantAuthnRequestsSigned: true), new InMemoryReplayCache($this->clock), $this->clock);
+        self::assertStringContainsString('"signingCredential"', Rejection::expect(SamlCode::InvalidSetting, static fn(): OutboundMessage => $post->login(), SamlConfigurationException::class)->getMessage());
     }
 
     #[Test]

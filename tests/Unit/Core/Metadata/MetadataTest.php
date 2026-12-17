@@ -67,7 +67,7 @@ final class MetadataTest extends TestCase
         self::assertSame('https://other.example/sso', (new MetadataReader())->identityProvider($aggregate, 'https://other.example/idp')->singleSignOnServiceUrl);
         self::assertSame(Idp::SSO, (new MetadataReader())->identityProvider($aggregate, Idp::ENTITY)->singleSignOnServiceUrl);
         self::assertStringContainsString('several entities', Rejection::expect(SamlCode::InvalidMetadata, static fn(): IdentityProviderSettings => (new MetadataReader())->identityProvider($aggregate))->getMessage());
-        self::assertStringContainsString('with that entity ID', Rejection::expect(SamlCode::InvalidMetadata, static fn(): IdentityProviderSettings => (new MetadataReader())->identityProvider($aggregate, 'https://missing.example'))->getMessage());
+        self::assertSame('[SAML_4883] The metadata cannot be used: it describes no SAML 2.0 identity provider with that entity ID.', Rejection::expect(SamlCode::InvalidMetadata, static fn(): IdentityProviderSettings => (new MetadataReader())->identityProvider($aggregate, 'https://missing.example'))->getMessage());
         self::assertSame(Idp::SSO, (new MetadataReader())->identityProvider(self::idp(), Idp::ENTITY)->singleSignOnServiceUrl);
     }
 

@@ -182,7 +182,7 @@ final class XmlTest extends TestCase
 
             $message = Rejection::expect(SamlCode::MalformedXml, static fn(): DOMDocument => (new XmlLoader(4096))->load('<x>'))->getMessage();
             self::assertSame([], libxml_get_errors(), 'the loader clears what it caused');
-            self::assertStringNotContainsString("\n", $message);
+            self::assertStringNotContainsString('\n', $message, 'the line break libxml ends its message with is trimmed, not escaped');
             self::assertMatchesRegularExpression('/\A\[SAML_4802\] The SAML message is not well-formed XML: \S.*\S\.\z/', $message);
         } finally {
             libxml_clear_errors();
