@@ -43,17 +43,40 @@ final readonly class KeyFacts
     {
         $details = openssl_pkey_get_details($key);
 
-        if (!is_array($details) || !isset($details['type'], $details['key']) || !is_int($details['type']) || !is_string($details['key'])) {
+        if (!is_array($details)) {
             return null; // @codeCoverageIgnore
         }
 
-        if ($details['type'] === OPENSSL_KEYTYPE_RSA) {
-            return isset($details['bits']) && is_int($details['bits']) && $details['bits'] >= 2048 ? [OPENSSL_KEYTYPE_RSA, 0, $details['key']] : null;
-        }
+        $type = self::int(values: $details, key: 'type');
+        $pem = self::text(values: $details, key: 'key');
+        $size = match ($type) {
+            OPENSSL_KEYTYPE_RSA => self::int(values: $details, key: 'bits') >= 2048 ? 0 : null,
+            OPENSSL_KEYTYPE_EC => self::curve($details),
+            default => null,
+        };
 
-        $ec = isset($details['ec']) && is_array($details['ec']) ? $details['ec'] : [];
-        $curve = isset($ec['curve_name']) && is_string($ec['curve_name']) ? $ec['curve_name'] : '';
+        return $type === null || $pem === null || $size === null ? null : [$type, $size, $pem];
+    }
 
-        return $details['type'] === OPENSSL_KEYTYPE_EC && isset(self::CURVES[$curve]) ? [OPENSSL_KEYTYPE_EC, self::CURVES[$curve], $details['key']] : null;
+    /**
+     * The octets of r and of s on an allowed curve, or null.
+     *
+     * @param array<array-key, mixed> $details
+     */
+    private static function curve(array $details): ?int
+    {
+        return isset($details['ec']) && is_array($details['ec']) ? self::CURVES[(string) self::text(values: $details['ec'], key: 'curve_name')] ?? null : null;
+    }
+
+    /** @param array<array-key, mixed> $values */
+    private static function int(array $values, string $key): ?int
+    {
+        return isset($values[$key]) && is_int($values[$key]) ? $values[$key] : null;
+    }
+
+    /** @param array<array-key, mixed> $values */
+    private static function text(array $values, string $key): ?string
+    {
+        return isset($values[$key]) && is_string($values[$key]) ? $values[$key] : null;
     }
 }

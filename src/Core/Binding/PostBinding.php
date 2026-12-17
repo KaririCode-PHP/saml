@@ -43,9 +43,9 @@ final readonly class PostBinding
         private int $maxBytes,
     ) {}
 
-    public function encode(DOMDocument $message, string $field, string $destination, ?string $relayState, ?PendingRequest $pending): OutboundMessage
+    public function encode(DOMDocument $message, string $destination, ?string $relayState, ?PendingRequest $pending): OutboundMessage
     {
-        $fields = [$field => base64_encode((string) $message->saveXML($message->documentElement))];
+        $fields = [RedirectBinding::parameter($message) => base64_encode((string) $message->saveXML($message->documentElement))];
 
         if ($relayState !== null) {
             if (strlen($relayState) > 80) {

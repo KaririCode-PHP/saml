@@ -13,6 +13,7 @@ use KaririCode\Saml\Exception\SamlCode;
 use KaririCode\Saml\Tests\Fixture\Keys;
 use KaririCode\Saml\Tests\Support\Idp;
 use KaririCode\Saml\Tests\Support\Rejection;
+use KaririCode\Saml\ValueObject\Credential;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -24,11 +25,12 @@ use PHPUnit\Framework\TestCase;
 final class RedirectBindingTest extends TestCase
 {
     private const string MESSAGE = '<samlp:LogoutResponse xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" ID="_r1" Version="2.0"/>';
+    private const string REQUEST = '<samlp:AuthnRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" ID="_q1" Version="2.0"/>';
 
     #[Test]
     public function aSignedMessageTravelsInTheQuery(): void
     {
-        $url = self::binding()->encode(self::document(), 'SAMLResponse', 'https://sp.example/slo?tenant=a', 'state/1 é', Idp::credential(), SignatureAlgorithm::RsaSha512);
+        $url = self::binding(Idp::credential(), SignatureAlgorithm::RsaSha512)->encode(self::document(), 'https://sp.example/slo?tenant=a', 'state/1 é', sign: true);
         $query = (string) parse_url($url, PHP_URL_QUERY);
 
         self::assertStringStartsWith('https://sp.example/slo?tenant=a&SAMLResponse=', $url);
@@ -42,26 +44,27 @@ final class RedirectBindingTest extends TestCase
     #[Test]
     public function anUnsignedMessageIsWrittenButNeverRead(): void
     {
-        $url = self::binding()->encode(self::document(), 'SAMLRequest', 'https://idp.example/sso', null, null, SignatureAlgorithm::RsaSha256);
+        $url = self::binding(Idp::credential())->encode(self::request(), 'https://idp.example/sso', null, sign: false);
         parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
 
-        self::assertSame(['SAMLRequest'], array_keys($query));
+        self::assertSame(['SAMLRequest'], array_keys($query), 'a request travels as SAMLRequest');
         self::assertIsString($query['SAMLRequest']);
-        self::assertSame(self::MESSAGE, gzinflate((string) base64_decode($query['SAMLRequest'], true)));
+        self::assertSame(self::REQUEST, gzinflate((string) base64_decode($query['SAMLRequest'], true)));
         Rejection::expect(SamlCode::SignatureMissing, static fn(): array => self::binding()->decode((string) parse_url($url, PHP_URL_QUERY), 'SAMLRequest', [Idp::certificate()]));
     }
 
     #[Test]
     public function theRedirectBindingSignsWithRsaOnly(): void
     {
-        Rejection::expect(SamlCode::InvalidSetting, static fn(): string => self::binding()->encode(self::document(), 'SAMLRequest', 'https://idp.example/sso', null, Keys::credential('ec', ec: true), SignatureAlgorithm::EcdsaSha256));
+        Rejection::expect(SamlCode::InvalidSetting, static fn(): string => self::binding(Keys::credential('ec', ec: true), SignatureAlgorithm::EcdsaSha256)->encode(self::request(), 'https://idp.example/sso', null, sign: true));
+        self::assertStringContainsString('"signingCredential"', Rejection::expect(SamlCode::InvalidSetting, static fn(): string => self::binding()->encode(self::request(), 'https://idp.example/sso', null, sign: true))->getMessage());
     }
 
     #[Test]
     public function theRelayStateIsAtMost80Bytes(): void
     {
-        self::assertStringContainsString('RelayState=' . str_repeat('a', 80) . '&', self::binding()->encode(self::document(), 'SAMLRequest', 'https://idp.example/sso', str_repeat('a', 80), Idp::credential(), SignatureAlgorithm::RsaSha256));
-        Rejection::expect(SamlCode::RelayStateTooLong, static fn(): string => self::binding()->encode(self::document(), 'SAMLRequest', 'https://idp.example/sso', str_repeat('é', 41), null, SignatureAlgorithm::RsaSha256));
+        self::assertStringContainsString('RelayState=' . str_repeat('a', 80) . '&', self::binding(Idp::credential())->encode(self::request(), 'https://idp.example/sso', str_repeat('a', 80), sign: true));
+        Rejection::expect(SamlCode::RelayStateTooLong, static fn(): string => self::binding()->encode(self::request(), 'https://idp.example/sso', str_repeat('é', 41), sign: false));
 
         $query = Idp::redirect(self::MESSAGE, 'SAMLResponse');
         $long = $query . '&RelayState=' . str_repeat('a', 81);
@@ -161,9 +164,23 @@ final class RedirectBindingTest extends TestCase
         self::assertSame('a=b', $relayState);
     }
 
-    private static function binding(): RedirectBinding
+    private static function binding(?Credential $signer = null, SignatureAlgorithm $algorithm = SignatureAlgorithm::RsaSha256): RedirectBinding
     {
-        return new RedirectBinding(new XmlLoader(262144), 262144, [SignatureAlgorithm::RsaSha256, SignatureAlgorithm::RsaSha512, SignatureAlgorithm::EcdsaSha256]);
+        return new RedirectBinding(
+            loader: new XmlLoader(262144),
+            maxBytes: 262144,
+            algorithms: [SignatureAlgorithm::RsaSha256, SignatureAlgorithm::RsaSha512, SignatureAlgorithm::EcdsaSha256],
+            signer: $signer,
+            signatureAlgorithm: $algorithm,
+        );
+    }
+
+    private static function request(): DOMDocument
+    {
+        $document = new DOMDocument();
+        $document->loadXML(self::REQUEST);
+
+        return $document;
     }
 
     private static function document(): DOMDocument

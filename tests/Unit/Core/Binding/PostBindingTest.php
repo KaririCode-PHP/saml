@@ -27,7 +27,7 @@ final class PostBindingTest extends TestCase
     public function aMessageIsAFormOfBase64Fields(): void
     {
         $pending = new PendingRequest('_q1', new \DateTimeImmutable('2026-12-17T10:00:00Z'));
-        $message = self::binding()->encode(self::document(), 'SAMLRequest', 'https://idp.example/sso?a=1&b="2"', '<state>', $pending);
+        $message = self::binding()->encode(self::document(), 'https://idp.example/sso?a=1&b="2"', '<state>', $pending);
 
         self::assertSame(Binding::HttpPost, $message->binding);
         self::assertSame(['SAMLRequest' => base64_encode(self::MESSAGE), 'RelayState' => '<state>'], $message->fields);
@@ -41,7 +41,10 @@ final class PostBindingTest extends TestCase
             $message->html('n"1'),
         );
         self::assertStringContainsString('<script>document.forms[0].submit();</script>', $message->html());
-        self::assertSame(['SAMLRequest'], array_keys(self::binding()->encode(self::document(), 'SAMLRequest', 'https://idp.example/sso', null, null)->fields));
+        self::assertSame(['SAMLRequest'], array_keys(self::binding()->encode(self::document(), 'https://idp.example/sso', null, null)->fields));
+        $response = new DOMDocument();
+        $response->loadXML('<samlp:LogoutResponse xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"/>');
+        self::assertSame(['SAMLResponse'], array_keys(self::binding()->encode($response, 'https://idp.example/slo', null, null)->fields), 'a response travels as SAMLResponse');
     }
 
     #[Test]
@@ -57,8 +60,8 @@ final class PostBindingTest extends TestCase
     #[Test]
     public function theRelayStateIsAtMost80Bytes(): void
     {
-        self::assertSame(str_repeat('a', 80), self::binding()->encode(self::document(), 'SAMLRequest', 'https://idp.example/sso', str_repeat('a', 80), null)->fields['RelayState']);
-        Rejection::expect(SamlCode::RelayStateTooLong, static fn(): OutboundMessage => self::binding()->encode(self::document(), 'SAMLRequest', 'https://idp.example/sso', str_repeat('a', 81), null));
+        self::assertSame(str_repeat('a', 80), self::binding()->encode(self::document(), 'https://idp.example/sso', str_repeat('a', 80), null)->fields['RelayState']);
+        Rejection::expect(SamlCode::RelayStateTooLong, static fn(): OutboundMessage => self::binding()->encode(self::document(), 'https://idp.example/sso', str_repeat('a', 81), null));
     }
 
     #[Test]

@@ -28,7 +28,8 @@ use KaririCode\Saml\ValueObject\Credential;
  * written, since implementations disagree on how ECDSA is encoded in a
  * query string (ADR-005).
  *
- * Preconditions: the size limit of a message; the allowed algorithms.
+ * Preconditions: the size limit of a message; the allowed algorithms; the
+ * service provider's signing credential and algorithm to sign.
  *
  * Thread-safety: immutable.
  *
@@ -36,6 +37,7 @@ use KaririCode\Saml\ValueObject\Credential;
  *
  * Example:
  *
+ *     $url = $binding->encode($logoutRequest, $idpLogoutUrl, relayState: null, sign: true);
  *     [$document, $relayState] = $binding->decode($rawQuery, 'SAMLResponse', $certificates);
  *
  * References: ADR-005; SAML bindings §3.4; RFC 1951; RFC 3986 §2.1.
@@ -45,32 +47,43 @@ use KaririCode\Saml\ValueObject\Credential;
 final readonly class RedirectBinding
 {
     /**
-     * @param list<SignatureAlgorithm> $algorithms
+     * @param list<SignatureAlgorithm> $algorithms the algorithms a received message may be signed with
      */
     public function __construct(
         private XmlLoader $loader,
         private int $maxBytes,
         private array $algorithms,
+        private ?Credential $signer = null,
+        private SignatureAlgorithm $signatureAlgorithm = SignatureAlgorithm::RsaSha256,
     ) {}
 
-    public function encode(DOMDocument $message, string $parameter, string $destination, ?string $relayState, ?Credential $credential, SignatureAlgorithm $algorithm): string
+    /** The URL that carries the message to $destination, signed with the signer when $sign. */
+    public function encode(DOMDocument $message, string $destination, ?string $relayState, bool $sign): string
     {
-        $query = $parameter . '=' . rawurlencode(base64_encode((string) gzdeflate((string) $message->saveXML($message->documentElement))));
+        $query = self::parameter($message) . '=' . rawurlencode(base64_encode((string) gzdeflate((string) $message->saveXML($message->documentElement))));
 
         if ($relayState !== null) {
             $query .= '&RelayState=' . rawurlencode(self::relayState($relayState));
         }
 
-        if ($credential !== null) {
-            if ($algorithm->isEcdsa()) {
+        if ($sign) {
+            $signer = $this->signer ?? throw SamlConfigurationException::invalidSetting('signingCredential', 'is required to sign requests and logout messages');
+
+            if ($this->signatureAlgorithm->isEcdsa()) {
                 throw SamlConfigurationException::invalidSetting('requestSignatureAlgorithm', 'must be RSA for the HTTP-Redirect binding');
             }
 
-            $query .= '&SigAlg=' . rawurlencode($algorithm->value);
-            $query .= '&Signature=' . rawurlencode(base64_encode($credential->privateKey->sign($query, $algorithm)));
+            $query .= '&SigAlg=' . rawurlencode($this->signatureAlgorithm->value);
+            $query .= '&Signature=' . rawurlencode(base64_encode($signer->privateKey->sign($query, $this->signatureAlgorithm)));
         }
 
         return $destination . (str_contains($destination, '?') ? '&' : '?') . $query;
+    }
+
+    /** SAMLResponse for a response, SAMLRequest for a request (SAML bindings §3.4.4). */
+    public static function parameter(DOMDocument $message): string
+    {
+        return str_ends_with((string) $message->documentElement?->localName, 'Response') ? 'SAMLResponse' : 'SAMLRequest';
     }
 
     /**

@@ -11,10 +11,8 @@ use DOMElement;
 use KaririCode\Saml\Configuration\IdentityProviderSettings;
 use KaririCode\Saml\Configuration\SecurityPolicy;
 use KaririCode\Saml\Configuration\ServiceProviderSettings;
-use KaririCode\Saml\Core\Binding\RedirectBinding;
 use KaririCode\Saml\Core\Instant;
 use KaririCode\Saml\Core\Xml\Xml;
-use KaririCode\Saml\Core\Xml\XmlLoader;
 use KaririCode\Saml\Core\Xml\XmlSigner;
 use KaririCode\Saml\Enum\Binding;
 use KaririCode\Saml\Enum\SignatureAlgorithm;
@@ -152,12 +150,19 @@ final class Idp
      */
     public static function redirect(string $xml, string $parameter, ?string $relayState = null, Credential|false|null $signer = null, SignatureAlgorithm $algorithm = SignatureAlgorithm::RsaSha256): string
     {
-        $document = new DOMDocument();
-        $document->loadXML($xml);
-        $binding = new RedirectBinding(new XmlLoader(262144), 262144, SignatureAlgorithm::cases());
-        $url = $binding->encode($document, $parameter, self::SP_SLO, $relayState, $signer === false ? null : ($signer ?? self::credential()), $algorithm);
+        $query = $parameter . '=' . rawurlencode(base64_encode((string) gzdeflate($xml)));
 
-        return (string) parse_url($url, PHP_URL_QUERY);
+        if ($relayState !== null) {
+            $query .= '&RelayState=' . rawurlencode($relayState);
+        }
+
+        if ($signer === false) {
+            return $query;
+        }
+
+        $query .= '&SigAlg=' . rawurlencode($algorithm->value);
+
+        return $query . '&Signature=' . rawurlencode(base64_encode(($signer ?? self::credential())->privateKey->sign($query, $algorithm)));
     }
 
     /** A samlp:LogoutResponse of the identity provider. */

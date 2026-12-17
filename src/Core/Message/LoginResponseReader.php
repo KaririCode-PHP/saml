@@ -12,6 +12,7 @@ use KaririCode\Saml\Contract\ReplayCache;
 use KaririCode\Saml\Core\Xml\AssertionDecrypter;
 use KaririCode\Saml\Core\Xml\SignatureVerifier;
 use KaririCode\Saml\Core\Xml\Xml;
+use KaririCode\Saml\Enum\BlockCipher;
 use KaririCode\Saml\Exception\LoginRejectedException;
 use KaririCode\Saml\Exception\MessageRejectedException;
 use KaririCode\Saml\Exception\SignatureRejectedException;
@@ -117,27 +118,47 @@ final readonly class LoginResponseReader
     /** The one assertion, decrypted and verified. */
     private function assertion(DOMDocument $document, DOMElement $response, bool $responseSigned): DOMElement
     {
-        $plain = Xml::all(parent: $response, namespace: Xml::ASSERTION, name: 'Assertion');
-        $encrypted = Xml::all(parent: $response, namespace: Xml::ASSERTION, name: 'EncryptedAssertion');
-        $total = $document->getElementsByTagNameNS(Xml::ASSERTION, 'Assertion')->length
-            + $document->getElementsByTagNameNS(Xml::ASSERTION, 'EncryptedAssertion')->length;
+        [$assertion, $cipher] = $this->open(self::onlyAssertion(document: $document, response: $response));
+        $assertionSigned = $this->verifier->verify(element: $assertion, trusted: $this->idp->signingCertificates);
 
-        if (count($plain) + count($encrypted) !== 1 || $total !== 1) {
-            throw LoginRejectedException::assertionCount($total);
-        }
-
-        if ($encrypted === [] && $this->sp->security->wantAssertionsEncrypted) {
-            throw SignatureRejectedException::encryptionRequired();
-        }
-
-        [$assertion, $cipher] = $encrypted === [] ? [$plain[0], null] : $this->decrypter->decrypt($encrypted[0]);
-        $assertionSigned = $this->verifier->verify($assertion, $this->idp->signingCertificates);
-        $mustBeSigned = $this->sp->security->wantAssertionsSigned || !$responseSigned || ($cipher !== null && !$cipher->isGcm());
-
-        if ($mustBeSigned && !$assertionSigned) {
+        if (!$assertionSigned && $this->mustBeSigned(responseSigned: $responseSigned, cipher: $cipher)) {
             throw SignatureRejectedException::missing('saml:Assertion');
         }
 
         return $assertion;
+    }
+
+    /** The one saml:Assertion or saml:EncryptedAssertion of the whole document, a child of the response. */
+    private static function onlyAssertion(DOMDocument $document, DOMElement $response): DOMElement
+    {
+        $children = [...Xml::all(parent: $response, namespace: Xml::ASSERTION, name: 'Assertion'), ...Xml::all(parent: $response, namespace: Xml::ASSERTION, name: 'EncryptedAssertion')];
+        $total = $document->getElementsByTagNameNS(Xml::ASSERTION, 'Assertion')->length
+            + $document->getElementsByTagNameNS(Xml::ASSERTION, 'EncryptedAssertion')->length;
+
+        return $total === 1 && count($children) === 1 ? $children[0] : throw LoginRejectedException::assertionCount($total);
+    }
+
+    /**
+     * The assertion, decrypted when it is encrypted, and the cipher it was encrypted with.
+     *
+     * @return array{DOMElement, ?BlockCipher}
+     */
+    private function open(DOMElement $assertion): array
+    {
+        if ($assertion->localName === 'EncryptedAssertion') {
+            return $this->decrypter->decrypt($assertion);
+        }
+
+        if ($this->sp->security->wantAssertionsEncrypted) {
+            throw SignatureRejectedException::encryptionRequired();
+        }
+
+        return [$assertion, null];
+    }
+
+    /** Whether the assertion must carry its own signature: by policy, without a signed response, or after AES-CBC. */
+    private function mustBeSigned(bool $responseSigned, ?BlockCipher $cipher): bool
+    {
+        return $this->sp->security->wantAssertionsSigned || !$responseSigned || ($cipher !== null && !$cipher->isGcm());
     }
 }

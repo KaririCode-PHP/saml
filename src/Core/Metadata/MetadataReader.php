@@ -60,20 +60,27 @@ final readonly class MetadataReader
                 throw SamlConfigurationException::invalidMetadata('it describes no SAML 2.0 identity provider' . ($entityId === null ? '' : ' with that entity ID'));
             }
 
-            return new IdentityProviderSettings(
-                entityId: Xml::attribute($entity, 'entityID'),
-                singleSignOnServiceUrl: self::location(descriptor: $descriptor, service: 'SingleSignOnService', binding: Binding::HttpRedirect) ?? self::location(descriptor: $descriptor, service: 'SingleSignOnService', binding: Binding::HttpPost) ?? throw SamlConfigurationException::invalidMetadata('it has no single sign-on service over HTTP-Redirect or HTTP-POST'),
-                signingCertificates: self::certificates($descriptor),
-                singleSignOnBinding: self::location(descriptor: $descriptor, service: 'SingleSignOnService', binding: Binding::HttpRedirect) === null ? Binding::HttpPost : Binding::HttpRedirect,
-                singleLogoutServiceUrl: self::location(descriptor: $descriptor, service: 'SingleLogoutService', binding: Binding::HttpRedirect),
-                singleLogoutResponseUrl: self::location(descriptor: $descriptor, service: 'SingleLogoutService', binding: Binding::HttpRedirect, attribute: 'ResponseLocation'),
-                wantAuthnRequestsSigned: $descriptor->getAttribute('WantAuthnRequestsSigned') === 'true',
-            );
+            return self::settings(entity: $entity, descriptor: $descriptor);
         } catch (SamlConfigurationException $error) {
             throw $error;
         } catch (SamlException $error) {
             throw SamlConfigurationException::invalidMetadata($error->getMessage());
         }
+    }
+
+    private static function settings(DOMElement $entity, DOMElement $descriptor): IdentityProviderSettings
+    {
+        $redirect = self::location(descriptor: $descriptor, service: 'SingleSignOnService', binding: Binding::HttpRedirect);
+
+        return new IdentityProviderSettings(
+            entityId: Xml::attribute($entity, 'entityID'),
+            singleSignOnServiceUrl: $redirect ?? self::location(descriptor: $descriptor, service: 'SingleSignOnService', binding: Binding::HttpPost) ?? throw SamlConfigurationException::invalidMetadata('it has no single sign-on service over HTTP-Redirect or HTTP-POST'),
+            signingCertificates: self::certificates($descriptor),
+            singleSignOnBinding: $redirect === null ? Binding::HttpPost : Binding::HttpRedirect,
+            singleLogoutServiceUrl: self::location(descriptor: $descriptor, service: 'SingleLogoutService', binding: Binding::HttpRedirect),
+            singleLogoutResponseUrl: self::location(descriptor: $descriptor, service: 'SingleLogoutService', binding: Binding::HttpRedirect, attribute: 'ResponseLocation'),
+            wantAuthnRequestsSigned: $descriptor->getAttribute('WantAuthnRequestsSigned') === 'true',
+        );
     }
 
     private static function entity(DOMElement $root, ?string $entityId): ?DOMElement

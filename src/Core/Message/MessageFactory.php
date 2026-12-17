@@ -9,10 +9,13 @@ use DOMDocument;
 use DOMElement;
 use KaririCode\Saml\Configuration\IdentityProviderSettings;
 use KaririCode\Saml\Configuration\ServiceProviderSettings;
+use KaririCode\Saml\Core\Ids;
 use KaririCode\Saml\Core\Instant;
 use KaririCode\Saml\Core\Xml\Xml;
 use KaririCode\Saml\Enum\Binding;
+use KaririCode\Saml\ValueObject\LogoutRequestReceived;
 use KaririCode\Saml\ValueObject\NameId;
+use KaririCode\Saml\ValueObject\PendingRequest;
 
 // ── Core: MessageFactory ─────────────────────────────────────────────
 // Builds the protocol messages the service provider sends.
@@ -51,9 +54,9 @@ final readonly class MessageFactory
         private IdentityProviderSettings $idp,
     ) {}
 
-    public function authnRequest(string $id, DateTimeImmutable $now, bool $forceAuthn, bool $isPassive): DOMDocument
+    public function authnRequest(PendingRequest $pending, bool $forceAuthn, bool $isPassive): DOMDocument
     {
-        [$document, $request] = $this->message(name: 'samlp:AuthnRequest', id: $id, now: $now, destination: $this->idp->singleSignOnServiceUrl);
+        [$document, $request] = $this->message(name: 'samlp:AuthnRequest', id: $pending->id, now: $pending->issuedAt, destination: $this->idp->singleSignOnServiceUrl);
         $request->setAttribute('AssertionConsumerServiceURL', $this->sp->assertionConsumerServiceUrl);
         $request->setAttribute('ProtocolBinding', Binding::HttpPost->value);
 
@@ -76,9 +79,9 @@ final readonly class MessageFactory
         return $document;
     }
 
-    public function logoutRequest(string $id, DateTimeImmutable $now, string $destination, NameId $nameId, ?string $sessionIndex): DOMDocument
+    public function logoutRequest(PendingRequest $pending, string $destination, NameId $nameId, ?string $sessionIndex): DOMDocument
     {
-        [$document, $request] = $this->message(name: 'samlp:LogoutRequest', id: $id, now: $now, destination: $destination);
+        [$document, $request] = $this->message(name: 'samlp:LogoutRequest', id: $pending->id, now: $pending->issuedAt, destination: $destination);
         $element = Xml::append(parent: $request, namespace: Xml::ASSERTION, qualifiedName: 'saml:NameID', text: $nameId->value);
 
         foreach (['Format' => $nameId->format, 'NameQualifier' => $nameId->nameQualifier, 'SPNameQualifier' => $nameId->spNameQualifier] as $attribute => $value) {
@@ -94,10 +97,10 @@ final readonly class MessageFactory
         return $document;
     }
 
-    public function logoutResponse(string $id, DateTimeImmutable $now, string $destination, string $inResponseTo, bool $success): DOMDocument
+    public function logoutResponse(DateTimeImmutable $now, string $destination, LogoutRequestReceived $request, bool $success): DOMDocument
     {
-        [$document, $response] = $this->message(name: 'samlp:LogoutResponse', id: $id, now: $now, destination: $destination);
-        $response->setAttribute('InResponseTo', $inResponseTo);
+        [$document, $response] = $this->message(name: 'samlp:LogoutResponse', id: Ids::generate(), now: $now, destination: $destination);
+        $response->setAttribute('InResponseTo', $request->id);
         $code = Xml::append(parent: Xml::append(parent: $response, namespace: Xml::PROTOCOL, qualifiedName: 'samlp:Status'), namespace: Xml::PROTOCOL, qualifiedName: 'samlp:StatusCode');
         $code->setAttribute('Value', $success ? self::SUCCESS : self::RESPONDER);
 
