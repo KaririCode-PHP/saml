@@ -20,13 +20,17 @@ use KaririCode\Saml\Core\ServiceProvider;
 use KaririCode\Saml\Core\Xml\Xml;
 use KaririCode\Saml\Enum\BlockCipher;
 use KaririCode\Saml\Exception\LoginRejectedException;
+use KaririCode\Saml\Exception\MessageRejectedException;
 use KaririCode\Saml\Exception\SamlCode;
+use KaririCode\Saml\Exception\SignatureRejectedException;
 use KaririCode\Saml\Tests\Fixture\Keys;
 use KaririCode\Saml\Tests\Support\Dom;
 use KaririCode\Saml\Tests\Support\FixedClock;
 use KaririCode\Saml\Tests\Support\Idp;
 use KaririCode\Saml\Tests\Support\Rejection;
+use KaririCode\Saml\ValueObject\Attribute;
 use KaririCode\Saml\ValueObject\Login;
+use KaririCode\Saml\ValueObject\NameId;
 use KaririCode\Saml\ValueObject\PendingRequest;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -42,6 +46,12 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(AssertionReader::class)]
 #[CoversClass(AssertionFacts::class)]
 #[CoversClass(MessageReader::class)]
+#[CoversClass(LoginRejectedException::class)]
+#[CoversClass(MessageRejectedException::class)]
+#[CoversClass(SignatureRejectedException::class)]
+#[CoversClass(Login::class)]
+#[CoversClass(NameId::class)]
+#[CoversClass(Attribute::class)]
 final class LoginResponseTest extends TestCase
 {
     private const string GCM = 'http://www.w3.org/2009/xmlenc11#aes256-gcm';

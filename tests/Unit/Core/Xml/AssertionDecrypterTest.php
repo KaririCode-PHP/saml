@@ -22,6 +22,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(AssertionDecrypter::class)]
+#[CoversClass(SignatureRejectedException::class)]
 final class AssertionDecrypterTest extends TestCase
 {
     private const string ASSERTION = '<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_a1" Version="2.0"><saml:Issuer>https://idp.example/saml</saml:Issuer></saml:Assertion>';

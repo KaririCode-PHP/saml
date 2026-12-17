@@ -44,7 +44,7 @@ final readonly class KeyFacts
         $details = openssl_pkey_get_details($key);
 
         if (!is_array($details) || !isset($details['type'], $details['key']) || !is_int($details['type']) || !is_string($details['key'])) {
-            return null;
+            return null; // @codeCoverageIgnore
         }
 
         if ($details['type'] === OPENSSL_KEYTYPE_RSA) {

@@ -9,6 +9,7 @@ use DOMElement;
 use KaririCode\Saml\Core\Instant;
 use KaririCode\Saml\Core\Xml\Xml;
 use KaririCode\Saml\Core\Xml\XmlLoader;
+use KaririCode\Saml\Exception\MessageRejectedException;
 use KaririCode\Saml\Exception\SamlCode;
 use KaririCode\Saml\Tests\Support\Rejection;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -19,6 +20,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Xml::class)]
 #[CoversClass(XmlLoader::class)]
 #[CoversClass(Instant::class)]
+#[CoversClass(MessageRejectedException::class)]
 final class XmlTest extends TestCase
 {
     private const string MESSAGE = '<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_r">'

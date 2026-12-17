@@ -58,8 +58,10 @@ final readonly class XmlLoader
             throw MessageRejectedException::malformed($error === false ? 'libxml refused it' : trim($error->message));
         }
 
+        // The screen refuses the declaration first; this holds if it ever
+        // reaches the parser.
         if ($document->doctype !== null) {
-            throw MessageRejectedException::documentType();
+            throw MessageRejectedException::documentType(); // @codeCoverageIgnore
         }
 
         return $document;

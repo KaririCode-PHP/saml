@@ -27,6 +27,8 @@ use KaririCode\Saml\Tests\Fixture\Keys;
 use KaririCode\Saml\Tests\Support\FixedClock;
 use KaririCode\Saml\Tests\Support\Idp;
 use KaririCode\Saml\Tests\Support\Rejection;
+use KaririCode\Saml\ValueObject\Attribute;
+use KaririCode\Saml\ValueObject\Login;
 use KaririCode\Saml\ValueObject\LogoutRequestReceived;
 use KaririCode\Saml\ValueObject\NameId;
 use KaririCode\Saml\ValueObject\OutboundMessage;
@@ -40,6 +42,12 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(LogoutReader::class)]
 #[CoversClass(RedirectBinding::class)]
 #[CoversClass(PostBinding::class)]
+#[CoversClass(Login::class)]
+#[CoversClass(NameId::class)]
+#[CoversClass(Attribute::class)]
+#[CoversClass(PendingRequest::class)]
+#[CoversClass(LogoutRequestReceived::class)]
+#[CoversClass(OutboundMessage::class)]
 final class ServiceProviderTest extends TestCase
 {
     private FixedClock $clock;
