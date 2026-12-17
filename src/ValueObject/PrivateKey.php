@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Saml\ValueObject;
 
+use KaririCode\Saml\Core\KeyFacts;
 use KaririCode\Saml\Core\Xml\EcdsaSignature;
 use KaririCode\Saml\Enum\SignatureAlgorithm;
 use KaririCode\Saml\Exception\SamlConfigurationException;
@@ -37,8 +38,6 @@ use SensitiveParameter;
  */
 final readonly class PrivateKey
 {
-    private const array CURVES = ['prime256v1' => 32, 'secp384r1' => 48, 'secp521r1' => 66];
-
     private OpenSSLAsymmetricKey $key;
 
     private int $keyType;
@@ -50,23 +49,9 @@ final readonly class PrivateKey
 
     private function __construct(OpenSSLAsymmetricKey $key)
     {
-        $details = openssl_pkey_get_details($key);
-        $details = is_array($details) ? $details : [];
-        $type = $details['type'] ?? null;
-        $curve = is_array($details['ec'] ?? null) ? ($details['ec']['curve_name'] ?? null) : null;
-
-        if ($type === OPENSSL_KEYTYPE_RSA && is_int($details['bits'] ?? null) && $details['bits'] >= 2048) {
-            $this->keyType = OPENSSL_KEYTYPE_RSA;
-            $this->ecSize = 0;
-        } elseif ($type === OPENSSL_KEYTYPE_EC && is_string($curve) && isset(self::CURVES[$curve])) {
-            $this->keyType = OPENSSL_KEYTYPE_EC;
-            $this->ecSize = self::CURVES[$curve];
-        } else {
-            throw SamlConfigurationException::invalidPrivateKey('it must be RSA of at least 2048 bits or ECDSA on P-256, P-384 or P-521');
-        }
-
+        $facts = KeyFacts::of($key) ?? throw SamlConfigurationException::invalidPrivateKey('it must be RSA of at least 2048 bits or ECDSA on P-256, P-384 or P-521');
+        [$this->keyType, $this->ecSize, $this->publicPem] = $facts;
         $this->key = $key;
-        $this->publicPem = is_string($details['key'] ?? null) ? $details['key'] : '';
     }
 
     public static function fromPem(#[SensitiveParameter] string $pem, #[SensitiveParameter] ?string $passphrase = null): self
@@ -102,7 +87,7 @@ final readonly class PrivateKey
             throw SamlConfigurationException::invalidPrivateKey('OpenSSL could not sign with it'); // @codeCoverageIgnore
         }
 
-        return $algorithm->isEcdsa() ? EcdsaSignature::fromDer($signature, $this->ecSize) : $signature;
+        return $algorithm->isEcdsa() ? EcdsaSignature::fromDer(self::text($signature), $this->ecSize) : self::text($signature);
     }
 
     /**
@@ -118,15 +103,21 @@ final readonly class PrivateKey
 
         $key = '';
 
-        return openssl_private_decrypt($wrapped, $key, $this->key, OPENSSL_PKCS1_OAEP_PADDING) && is_string($key) ? $key : null;
+        return openssl_private_decrypt($wrapped, $key, $this->key, OPENSSL_PKCS1_OAEP_PADDING) ? self::text($key) : null;
     }
 
     /** Whether the public half of this key is the given public key. */
     public function matches(OpenSSLAsymmetricKey $publicKey): bool
     {
-        $details = openssl_pkey_get_details($publicKey);
+        $facts = KeyFacts::of($publicKey);
 
-        return is_array($details) && is_string($details['key'] ?? null) && hash_equals($this->publicPem, $details['key']);
+        return $facts !== null && hash_equals($this->publicPem, $facts[2]);
+    }
+
+    /** The by-reference result of an OpenSSL call, as a string. */
+    private static function text(mixed $value): string
+    {
+        return is_string($value) ? $value : '';
     }
 
 }

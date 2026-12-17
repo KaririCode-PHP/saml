@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Saml\Core\Xml;
 
+use DOMDocument;
 use DOMElement;
 use DOMNode;
 use KaririCode\Saml\Exception\MessageRejectedException;
@@ -127,6 +128,28 @@ final readonly class Xml
     public static function optionalAttribute(DOMElement $element, string $name): ?string
     {
         return $element->hasAttribute($name) ? $element->getAttribute($name) : null;
+    }
+
+    /** The document an element belongs to; an element always belongs to one. */
+    public static function document(DOMElement $element): DOMDocument
+    {
+        /** @var DOMDocument */
+        return $element->ownerDocument;
+    }
+
+    /** Appends a child element, with its text as a text node so it is escaped. */
+    public static function append(DOMElement $parent, string $namespace, string $qualifiedName, ?string $text = null): DOMElement
+    {
+        $document = self::document($parent);
+        $child = $document->createElementNS($namespace, $qualifiedName);
+
+        if ($text !== null) {
+            $child->appendChild($document->createTextNode($text));
+        }
+
+        $parent->appendChild($child);
+
+        return $child;
     }
 
     /** The qualified name to show in a message. */

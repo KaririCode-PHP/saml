@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace KaririCode\Saml\ValueObject;
 
+use KaririCode\Saml\Core\KeyFacts;
+use KaririCode\Saml\Core\Quietly;
 use KaririCode\Saml\Core\Xml\EcdsaSignature;
 use KaririCode\Saml\Enum\SignatureAlgorithm;
 use KaririCode\Saml\Exception\SamlConfigurationException;
 use OpenSSLAsymmetricKey;
+use OpenSSLCertificate;
 
 // ── ValueObject: Certificate ─────────────────────────────────────────
 // An X.509 certificate whose public key verifies signatures.
@@ -37,8 +40,6 @@ use OpenSSLAsymmetricKey;
  */
 final readonly class Certificate
 {
-    private const array CURVES = ['prime256v1' => 32, 'secp384r1' => 48, 'secp521r1' => 66];
-
     /** The base64 of the DER encoding, without line breaks: the content of ds:X509Certificate. */
     public string $base64;
 
@@ -55,15 +56,15 @@ final readonly class Certificate
     private function __construct(string $der)
     {
         $pem = "-----BEGIN CERTIFICATE-----\n" . chunk_split(base64_encode($der), 64, "\n") . "-----END CERTIFICATE-----\n";
-        $certificate = openssl_x509_read($pem);
-        $key = $certificate === false ? false : openssl_pkey_get_public($certificate);
+        $certificate = Quietly::run(static fn(): mixed => openssl_x509_read($pem));
+        $key = $certificate instanceof OpenSSLCertificate ? openssl_pkey_get_public($certificate) : false;
 
         if ($key === false) {
             throw SamlConfigurationException::invalidCertificate('it is not an X.509 certificate');
         }
 
-        $details = openssl_pkey_get_details($key);
-        [$this->keyType, $this->ecSize] = self::checkKey(is_array($details) ? $details : []);
+        $facts = KeyFacts::of($key) ?? throw SamlConfigurationException::invalidCertificate('the key must be RSA of at least 2048 bits or ECDSA on P-256, P-384 or P-521');
+        [$this->keyType, $this->ecSize] = $facts;
         $this->publicKey = $key;
         $this->base64 = base64_encode($der);
         $this->fingerprint = hash('sha256', $der);
@@ -114,30 +115,5 @@ final readonly class Certificate
     public function pairsWith(PrivateKey $key): bool
     {
         return $key->matches($this->publicKey);
-    }
-
-    /**
-     * @param array<array-key, mixed> $details
-     * @return array{int, int}
-     */
-    private static function checkKey(array $details): array
-    {
-        $type = $details['type'] ?? null;
-
-        if ($type === OPENSSL_KEYTYPE_RSA) {
-            if (!is_int($details['bits'] ?? null) || $details['bits'] < 2048) {
-                throw SamlConfigurationException::invalidCertificate('an RSA key must have at least 2048 bits');
-            }
-
-            return [OPENSSL_KEYTYPE_RSA, 0];
-        }
-
-        $curve = is_array($details['ec'] ?? null) ? ($details['ec']['curve_name'] ?? null) : null;
-
-        if ($type === OPENSSL_KEYTYPE_EC && is_string($curve) && isset(self::CURVES[$curve])) {
-            return [OPENSSL_KEYTYPE_EC, self::CURVES[$curve]];
-        }
-
-        throw SamlConfigurationException::invalidCertificate('the key must be RSA or ECDSA on P-256, P-384 or P-521');
     }
 }

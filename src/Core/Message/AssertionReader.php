@@ -1,0 +1,236 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Saml\Core\Message;
+
+use DateTimeImmutable;
+use DOMElement;
+use KaririCode\Saml\Configuration\IdentityProviderSettings;
+use KaririCode\Saml\Configuration\ServiceProviderSettings;
+use KaririCode\Saml\Core\Instant;
+use KaririCode\Saml\Core\Xml\Xml;
+use KaririCode\Saml\Exception\LoginRejectedException;
+use KaririCode\Saml\Exception\MessageRejectedException;
+use KaririCode\Saml\ValueObject\Attribute;
+use KaririCode\Saml\ValueObject\NameId;
+
+// ── Core: AssertionReader ────────────────────────────────────────────
+// Checks a verified assertion against the Web Browser SSO profile.
+// ─────────────────────────────────────────────────────────────────────
+
+/**
+ * Reads only the assertion element it is given, whose signature (or its
+ * response's) was already verified. The issuer must be the identity
+ * provider; the subject a plain saml:NameID; at least one bearer subject
+ * confirmation must name this service provider's assertion consumer
+ * service as Recipient, carry NotOnOrAfter and no NotBefore, and answer
+ * the pending request; the conditions must hold now, within the clock
+ * skew, with every AudienceRestriction naming this service provider; a
+ * condition the reader does not know makes the assertion invalid (SAML
+ * core §2.5.1); at least one saml:AuthnStatement must be present.
+ *
+ * Preconditions: a verified saml:Assertion.
+ *
+ * Thread-safety: immutable.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     $facts = $reader->read($assertion, $pending?->id, $now);
+ *
+ * References: ADR-004; SAML core §2.3.3, §2.4, §2.5, §2.7.2, §2.7.3;
+ * SAML profiles §4.1.4.2, §4.1.4.3; ASVS 5.0 V9.2.1, V9.2.3.
+ *
+ * @internal
+ */
+final readonly class AssertionReader
+{
+    private const array KNOWN_CONDITIONS = ['AudienceRestriction', 'OneTimeUse', 'ProxyRestriction'];
+
+    public function __construct(
+        private ServiceProviderSettings $sp,
+        private IdentityProviderSettings $idp,
+    ) {}
+
+    public function read(DOMElement $assertion, ?string $inResponseTo, DateTimeImmutable $now): AssertionFacts
+    {
+        $id = Xml::attribute($assertion, 'ID');
+        MessageReader::version($assertion);
+        Instant::parse(Xml::attribute($assertion, 'IssueInstant'), 'IssueInstant');
+        $issuer = MessageReader::issuer($assertion, $this->idp->entityId, required: true);
+        $subject = Xml::one($assertion, Xml::ASSERTION, 'Subject');
+        $nameId = self::nameId($subject);
+        $confirmedUntil = $this->bearer($subject, $inResponseTo, $now);
+        $validUntil = $this->conditions(Xml::one($assertion, Xml::ASSERTION, 'Conditions'), $now);
+        [$authnInstant, $sessionIndex, $sessionEnd, $context] = $this->authnStatement($assertion, $now);
+
+        return new AssertionFacts(
+            id: $id,
+            issuer: $issuer,
+            nameId: $nameId,
+            authnInstant: $authnInstant,
+            attributes: self::attributes($assertion),
+            keepUntil: max($confirmedUntil, $validUntil ?? $confirmedUntil)->modify('+' . $this->sp->security->clockSkew . ' seconds'),
+            sessionIndex: $sessionIndex,
+            sessionNotOnOrAfter: $sessionEnd,
+            authnContextClassRef: $context,
+        );
+    }
+
+    private static function nameId(DOMElement $subject): NameId
+    {
+        foreach (['EncryptedID', 'BaseID'] as $other) {
+            if (Xml::optional($subject, Xml::ASSERTION, $other) !== null) {
+                throw LoginRejectedException::missingSubject("saml:{$other} is not read, only saml:NameID");
+            }
+        }
+
+        $element = Xml::optional($subject, Xml::ASSERTION, 'NameID') ?? throw LoginRejectedException::missingSubject('saml:Subject holds no saml:NameID');
+        $value = Xml::text($element);
+
+        if ($value === '') {
+            throw LoginRejectedException::missingSubject('saml:NameID is empty');
+        }
+
+        return new NameId(
+            value: $value,
+            format: Xml::optionalAttribute($element, 'Format'),
+            nameQualifier: Xml::optionalAttribute($element, 'NameQualifier'),
+            spNameQualifier: Xml::optionalAttribute($element, 'SPNameQualifier'),
+        );
+    }
+
+    /** The NotOnOrAfter of the first bearer confirmation that holds. */
+    private function bearer(DOMElement $subject, ?string $inResponseTo, DateTimeImmutable $now): DateTimeImmutable
+    {
+        $reason = 'the subject has no bearer confirmation';
+
+        foreach (Xml::all($subject, Xml::ASSERTION, 'SubjectConfirmation') as $confirmation) {
+            if ($confirmation->getAttribute('Method') !== Xml::BEARER) {
+                continue;
+            }
+
+            $data = Xml::optional($confirmation, Xml::ASSERTION, 'SubjectConfirmationData');
+            $reason = $data === null ? 'the bearer confirmation has no data' : $this->bearerFails($data, $inResponseTo, $now);
+
+            if ($reason === null && $data !== null) {
+                return Instant::parse($data->getAttribute('NotOnOrAfter'), 'NotOnOrAfter');
+            }
+        }
+
+        throw LoginRejectedException::noBearerConfirmation($reason ?? 'no bearer confirmation holds');
+    }
+
+    /** Why the confirmation data does not hold, or null when it holds. */
+    private function bearerFails(DOMElement $data, ?string $inResponseTo, DateTimeImmutable $now): ?string
+    {
+        $skew = $this->sp->security->clockSkew;
+        $notOnOrAfter = Xml::optionalAttribute($data, 'NotOnOrAfter');
+
+        return match (true) {
+            $data->getAttribute('Recipient') !== $this->sp->assertionConsumerServiceUrl => 'its Recipient is not this assertion consumer service',
+            $notOnOrAfter === null => 'it carries no NotOnOrAfter',
+            $data->hasAttribute('NotBefore') => 'it carries NotBefore, which a bearer confirmation must not',
+            $now->modify("-{$skew} seconds") >= Instant::parse($notOnOrAfter, 'NotOnOrAfter') => 'it expired',
+            Xml::optionalAttribute($data, 'InResponseTo') !== $inResponseTo => 'it answers another request',
+            default => null,
+        };
+    }
+
+    /** The NotOnOrAfter of the conditions, when they set one. */
+    private function conditions(DOMElement $conditions, DateTimeImmutable $now): ?DateTimeImmutable
+    {
+        $skew = $this->sp->security->clockSkew;
+        $notBefore = Xml::optionalAttribute($conditions, 'NotBefore');
+        $notOnOrAfter = Xml::optionalAttribute($conditions, 'NotOnOrAfter');
+
+        if ($notBefore !== null && $now->modify("+{$skew} seconds") < Instant::parse($notBefore, 'NotBefore')) {
+            throw LoginRejectedException::notYetValid('saml:Conditions');
+        }
+
+        $until = $notOnOrAfter === null ? null : Instant::parse($notOnOrAfter, 'NotOnOrAfter');
+
+        if ($until !== null && $now->modify("-{$skew} seconds") >= $until) {
+            throw LoginRejectedException::expired('saml:Conditions');
+        }
+
+        $this->audiences($conditions);
+
+        return $until;
+    }
+
+    private function audiences(DOMElement $conditions): void
+    {
+        $restrictions = 0;
+
+        foreach ($conditions->childNodes as $condition) {
+            if (!$condition instanceof DOMElement) {
+                continue;
+            }
+
+            if ($condition->namespaceURI !== Xml::ASSERTION || !in_array(needle: $condition->localName, haystack: self::KNOWN_CONDITIONS, strict: true)) {
+                throw LoginRejectedException::unknownCondition($condition->nodeName);
+            }
+
+            if ($condition->localName === 'AudienceRestriction') {
+                ++$restrictions;
+                $audiences = array_map(Xml::text(...), Xml::all($condition, Xml::ASSERTION, 'Audience'));
+
+                if (!in_array(needle: $this->sp->entityId, haystack: $audiences, strict: true)) {
+                    throw LoginRejectedException::audience($this->sp->entityId);
+                }
+            }
+        }
+
+        if ($restrictions === 0) {
+            throw LoginRejectedException::audience($this->sp->entityId);
+        }
+    }
+
+    /**
+     * @return array{DateTimeImmutable, ?string, ?DateTimeImmutable, ?string}
+     */
+    private function authnStatement(DOMElement $assertion, DateTimeImmutable $now): array
+    {
+        $statement = Xml::all($assertion, Xml::ASSERTION, 'AuthnStatement')[0] ?? throw LoginRejectedException::noAuthnStatement();
+        $instant = Instant::parse(Xml::attribute($statement, 'AuthnInstant'), 'AuthnInstant');
+        $end = Xml::optionalAttribute($statement, 'SessionNotOnOrAfter');
+        $sessionEnd = $end === null ? null : Instant::parse($end, 'SessionNotOnOrAfter');
+
+        if ($sessionEnd !== null && $now->modify('-' . $this->sp->security->clockSkew . ' seconds') >= $sessionEnd) {
+            throw LoginRejectedException::expired('saml:AuthnStatement');
+        }
+
+        $context = Xml::optional($statement, Xml::ASSERTION, 'AuthnContext');
+        $classRef = $context === null ? null : Xml::optional($context, Xml::ASSERTION, 'AuthnContextClassRef');
+
+        return [$instant, Xml::optionalAttribute($statement, 'SessionIndex'), $sessionEnd, $classRef === null ? null : Xml::text($classRef)];
+    }
+
+    /**
+     * @return array<string, Attribute>
+     */
+    private static function attributes(DOMElement $assertion): array
+    {
+        $attributes = [];
+
+        foreach (Xml::all($assertion, Xml::ASSERTION, 'AttributeStatement') as $statement) {
+            foreach (Xml::all($statement, Xml::ASSERTION, 'Attribute') as $element) {
+                $name = Xml::attribute($element, 'Name');
+                $values = array_map(Xml::text(...), Xml::all($element, Xml::ASSERTION, 'AttributeValue'));
+                $known = $attributes[$name] ?? null;
+
+                $attributes[$name] = new Attribute(
+                    name: $name,
+                    values: [...($known === null ? [] : $known->values), ...$values],
+                    nameFormat: $known === null ? Xml::optionalAttribute($element, 'NameFormat') : $known->nameFormat,
+                    friendlyName: $known === null ? Xml::optionalAttribute($element, 'FriendlyName') : $known->friendlyName,
+                );
+            }
+        }
+
+        return $attributes;
+    }
+}

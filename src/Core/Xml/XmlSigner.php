@@ -8,7 +8,6 @@ use DOMDocument;
 use DOMElement;
 use KaririCode\Saml\Enum\DigestAlgorithm;
 use KaririCode\Saml\Enum\SignatureAlgorithm;
-use KaririCode\Saml\Exception\SamlConfigurationException;
 use KaririCode\Saml\ValueObject\Credential;
 
 // ── Core: XmlSigner ──────────────────────────────────────────────────
@@ -43,7 +42,7 @@ final readonly class XmlSigner
 {
     public function sign(DOMElement $element, Credential $credential, SignatureAlgorithm $algorithm): void
     {
-        $document = $element->ownerDocument ?? throw SamlConfigurationException::invalidSetting('element', 'must belong to a document');
+        $document = Xml::document($element);
         $digest = base64_encode(hash('sha256', (string) $element->C14N(exclusive: true, withComments: false), true));
 
         $signature = $document->createElementNS(Xml::DSIG, 'ds:Signature');

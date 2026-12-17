@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace KaririCode\Saml\Core\Xml;
 
-use DOMDocument;
 use DOMElement;
 use DOMXPath;
 use KaririCode\Saml\Enum\DigestAlgorithm;
@@ -103,7 +102,7 @@ final readonly class SignatureVerifier
 
         foreach ($signature->childNodes as $child) {
             if ($child instanceof DOMElement) {
-                $names[] = $child->namespaceURI === Xml::DSIG ? $child->localName : (string) $child->nodeName;
+                $names[] = $child->namespaceURI === Xml::DSIG ? $child->localName : $child->nodeName;
             }
         }
 
@@ -125,7 +124,7 @@ final readonly class SignatureVerifier
 
         foreach ($signedInfo->childNodes as $child) {
             if ($child instanceof DOMElement) {
-                $names[] = $child->namespaceURI === Xml::DSIG ? $child->localName : (string) $child->nodeName;
+                $names[] = $child->namespaceURI === Xml::DSIG ? $child->localName : $child->nodeName;
             }
         }
 
@@ -153,10 +152,9 @@ final readonly class SignatureVerifier
             throw SignatureRejectedException::referenceMismatch();
         }
 
-        $document = $element->ownerDocument ?? throw SignatureRejectedException::referenceMismatch();
-        $matches = (new DOMXPath($document))->evaluate("count(//*[@ID='{$id}' or @Id='{$id}' or @id='{$id}' or @xml:id='{$id}'])");
+        $matches = (new DOMXPath(Xml::document($element)))->query("//*[@ID='{$id}' or @Id='{$id}' or @id='{$id}' or @xml:id='{$id}']");
 
-        if ($matches !== 1.0) {
+        if ($matches === false || $matches->length !== 1) {
             throw SignatureRejectedException::duplicateId($id);
         }
 
@@ -167,8 +165,7 @@ final readonly class SignatureVerifier
     {
         [$prefixes, $digest] = $this->referenceRules($reference);
         $expected = self::base64(Xml::one($reference, Xml::DSIG, 'DigestValue'));
-        $document = $element->ownerDocument;
-        $nodes = $document instanceof DOMDocument ? (new DOMXPath(clone $document))->query("//*[@ID='{$id}']") : false;
+        $nodes = (new DOMXPath(clone Xml::document($element)))->query("//*[@ID='{$id}']");
         $target = $nodes === false ? null : $nodes->item(0);
 
         if (!$target instanceof DOMElement) {
