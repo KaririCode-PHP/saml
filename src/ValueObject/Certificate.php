@@ -8,7 +8,7 @@ use KaririCode\Saml\Core\KeyFacts;
 use KaririCode\Saml\Core\Quietly;
 use KaririCode\Saml\Core\Xml\EcdsaSignature;
 use KaririCode\Saml\Enum\SignatureAlgorithm;
-use KaririCode\Saml\Exception\SamlConfigurationException;
+use KaririCode\Saml\Exception\InvalidCertificateException;
 use OpenSSLAsymmetricKey;
 use OpenSSLCertificate;
 
@@ -60,10 +60,10 @@ final readonly class Certificate
         $key = $certificate instanceof OpenSSLCertificate ? openssl_pkey_get_public($certificate) : false;
 
         if ($key === false) {
-            throw SamlConfigurationException::invalidCertificate('it is not an X.509 certificate');
+            throw InvalidCertificateException::notX509();
         }
 
-        $facts = KeyFacts::of($key) ?? throw SamlConfigurationException::invalidCertificate('the key must be RSA of at least 2048 bits or ECDSA on P-256, P-384 or P-521');
+        $facts = KeyFacts::of($key) ?? throw InvalidCertificateException::weakKey();
         [$this->keyType, $this->ecSize] = $facts;
         $this->publicKey = $key;
         $this->base64 = base64_encode($der);
@@ -73,7 +73,7 @@ final readonly class Certificate
     public static function fromPem(string $pem): self
     {
         if (preg_match('/-----BEGIN CERTIFICATE-----([A-Za-z0-9+\/=\s]+)-----END CERTIFICATE-----/', $pem, $match) !== 1) {
-            throw SamlConfigurationException::invalidCertificate('no PEM certificate block was found');
+            throw InvalidCertificateException::noPemBlock();
         }
 
         return self::fromBase64($match[1]);
@@ -84,7 +84,7 @@ final readonly class Certificate
         $der = base64_decode((string) preg_replace('/\s+/', '', $base64), true);
 
         if ($der === false || $der === '') {
-            throw SamlConfigurationException::invalidCertificate('it is not base64');
+            throw InvalidCertificateException::notBase64();
         }
 
         return new self($der);

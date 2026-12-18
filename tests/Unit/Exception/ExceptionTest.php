@@ -19,12 +19,9 @@ use KaririCode\Saml\Exception\SignatureRejectedException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 
 #[CoversClass(SamlCode::class)]
-#[CoversClass(MessageRejectedException::class)]
-#[CoversClass(SignatureRejectedException::class)]
-#[CoversClass(LoginRejectedException::class)]
-#[CoversClass(SamlConfigurationException::class)]
 #[CoversClass(Binding::class)]
 #[CoversClass(BlockCipher::class)]
 #[CoversClass(DigestAlgorithm::class)]
@@ -47,64 +44,32 @@ final class ExceptionTest extends TestCase
     }
 
     #[Test]
-    public function everyRefusalNamesItsRuleAndQuotesWhatItRepeats(): void
+    public function eachCodeHasOneFinalClassAndTheNamesOf1xStillCatchTheirBlocks(): void
     {
-        $refusals = [
-            [MessageRejectedException::empty(), '[SAML_4800] The SAML message is empty.'],
-            [MessageRejectedException::tooLarge(4096), '[SAML_4801] The SAML message is larger than 4096 bytes.'],
-            [MessageRejectedException::malformed('bad'), '[SAML_4802] The SAML message is not well-formed XML: bad.'],
-            [MessageRejectedException::documentType(), '[SAML_4803] The SAML message carries a document type declaration; SAML messages never do.'],
-            [MessageRejectedException::encoding(), '[SAML_4804] The SAML message must be UTF-8 and start with "<".'],
-            [MessageRejectedException::unexpectedElement('saml:A', 'b"c'), '[SAML_4805] Expected "saml:A", found "b\\"c".'],
-            [MessageRejectedException::missingElement('Issuer', 'samlp:Response'), '[SAML_4805] "samlp:Response" must contain exactly one "Issuer".'],
-            [MessageRejectedException::missingAttribute('ID', 'saml:Assertion'), '[SAML_4806] "saml:Assertion" must carry the attribute "ID".'],
-            [MessageRejectedException::invalidEncoding('SAMLResponse'), '[SAML_4807] The SAMLResponse is not valid in its encoding.'],
-            [MessageRejectedException::bindingParameter('RelayState', 'is given more than once'), '[SAML_4808] The parameter "RelayState" is given more than once.'],
-            [MessageRejectedException::relayStateTooLong(), '[SAML_4809] RelayState must not exceed 80 bytes (SAML bindings §3.4.3).'],
-            [MessageRejectedException::unsupportedVersion('saml:Assertion', '1.1'), '[SAML_4810] "saml:Assertion" has Version "1.1"; only "2.0" is read.'],
-            [MessageRejectedException::invalidTimestamp('NotBefore', 'soon'), '[SAML_4811] "NotBefore" is not a UTC dateTime: "soon".'],
-            [SignatureRejectedException::missing('saml:Assertion'), '[SAML_4820] "saml:Assertion" must be signed by the identity provider.'],
-            [SignatureRejectedException::invalid(), '[SAML_4821] The signature does not verify with any configured certificate of the identity provider.'],
-            [SignatureRejectedException::digestMismatch(), '[SAML_4822] The signed element changed after it was signed: its digest does not match.'],
-            [SignatureRejectedException::algorithmNotAllowed('digest algorithm', 'urn:x'), '[SAML_4823] The digest algorithm "urn:x" is not allowed.'],
-            [SignatureRejectedException::referenceMismatch(), '[SAML_4824] The signature must reference the element that carries it, and nothing else.'],
-            [SignatureRejectedException::duplicateId('_a'), '[SAML_4825] The ID "_a" appears on more than one element.'],
-            [SignatureRejectedException::malformed('why'), '[SAML_4826] The signature is malformed: why.'],
-            [SignatureRejectedException::decryptionFailed(), '[SAML_4827] The encrypted assertion could not be decrypted.'],
-            [SignatureRejectedException::encryptionRequired(), '[SAML_4828] The assertion must be encrypted for this service provider.'],
-            [LoginRejectedException::status(['urn:a', 'urn:b'], 'Wrong'), '[SAML_4850] The identity provider answered "urn:a" / "urn:b": "Wrong".'],
-            [LoginRejectedException::status(['urn:a'], null), '[SAML_4850] The identity provider answered "urn:a".'],
-            [LoginRejectedException::issuer('https://idp', 'https://evil'), '[SAML_4851] The issuer is "https://evil", not the identity provider "https://idp".'],
-            [LoginRejectedException::destination('https://acs', 'https://other'), '[SAML_4852] The message was sent to "https://other" but arrived at "https://acs".'],
-            [LoginRejectedException::missingDestination(), '[SAML_4852] A signed message must name its Destination (SAML bindings §3.5.5.2).'],
-            [LoginRejectedException::inResponseTo('_r', '_x'), '[SAML_4853] The message answers "_x"; the pending request is "_r".'],
-            [LoginRejectedException::inResponseTo('_r', null), '[SAML_4853] The message answers no request; the pending request is "_r".'],
-            [LoginRejectedException::unsolicited(), '[SAML_4854] The response answers no request of this service provider, and unsolicited responses are not accepted.'],
-            [LoginRejectedException::solicited('_x'), '[SAML_4853] The response answers the request "_x", but no request is pending.'],
-            [LoginRejectedException::assertionCount(2), '[SAML_4855] The response must carry exactly one assertion; it carries 2.'],
-            [LoginRejectedException::notYetValid('saml:Conditions'), '[SAML_4856] "saml:Conditions" is not valid yet.'],
-            [LoginRejectedException::expired('saml:Conditions'), '[SAML_4857] "saml:Conditions" is no longer valid.'],
-            [LoginRejectedException::audience('https://sp'), '[SAML_4858] The assertion is not addressed to this service provider "https://sp".'],
-            [LoginRejectedException::noBearerConfirmation('it expired'), '[SAML_4859] No bearer subject confirmation holds: it expired.'],
-            [LoginRejectedException::replayed('_a'), '[SAML_4860] The assertion "_a" was already used.'],
-            [LoginRejectedException::noAuthnStatement(), '[SAML_4861] The assertion carries no authentication statement.'],
-            [LoginRejectedException::unknownCondition('saml:Condition'), '[SAML_4862] The condition "saml:Condition" is not one this service provider can evaluate.'],
-            [LoginRejectedException::missingSubject('why'), '[SAML_4863] The assertion names no subject: why.'],
-            [SamlConfigurationException::invalidSetting('clockSkew', 'must be between 0 and 300 seconds'), '[SAML_4880] The setting "clockSkew" must be between 0 and 300 seconds.'],
-            [SamlConfigurationException::invalidCertificate('why'), '[SAML_4881] The certificate cannot be used: why.'],
-            [SamlConfigurationException::invalidPrivateKey('why'), '[SAML_4882] The private key cannot be used: why.'],
-            [SamlConfigurationException::invalidMetadata('why'), '[SAML_4883] The metadata cannot be used: why.'],
-        ];
+        $classes = [];
 
-        foreach ($refusals as [$exception, $message]) {
-            self::assertInstanceOf(SamlException::class, $exception);
-            self::assertSame($message, $exception->getMessage());
-            self::assertSame('[SAML_' . $exception->errorCode->value . ']', substr($message, 0, 11));
+        foreach (NamedConstructorsTest::namedConstructors() as [$build]) {
+            $failure = $build();
+            self::assertInstanceOf(SamlException::class, $failure);
+            $code = $failure->errorCode;
+            self::assertInstanceOf(SamlCode::class, $code);
+            $classes[$code->value][$failure::class] = $failure;
         }
 
-        self::assertCount(\count(SamlCode::cases()), array_unique(array_map(static fn(array $refusal): int => $refusal[0]->getCode(), $refusals)), 'every code has a named constructor');
-        self::assertSame([], LoginRejectedException::issuer('a', 'b')->statusCodes);
-        self::assertSame(['urn:a', 'urn:b'], LoginRejectedException::status(['urn:a', 'urn:b'], 'm')->statusCodes);
+        ksort($classes);
+        self::assertSame(array_map(static fn(SamlCode $code): int => $code->value, SamlCode::cases()), array_keys($classes), 'every code is thrown');
+
+        foreach ($classes as $code => $failures) {
+            self::assertCount(1, $failures, $code . ' has one class (ADR-007)');
+            $failure = array_values($failures)[0];
+            $class = new ReflectionClass($failure);
+
+            self::assertTrue($class->isFinal(), $class->getShortName());
+            self::assertSame($code < 4820, $failure instanceof MessageRejectedException, $class->getShortName() . ': a message that cannot be read');
+            self::assertSame($code >= 4820 && $code < 4850, $failure instanceof SignatureRejectedException, $class->getShortName() . ': a signature or an encryption');
+            self::assertSame($code >= 4850 && $code < 4880, $failure instanceof LoginRejectedException, $class->getShortName() . ': a rule of the profile');
+            self::assertSame($code >= 4880, $failure instanceof SamlConfigurationException, $class->getShortName() . ': the configuration');
+        }
     }
 
     #[Test]

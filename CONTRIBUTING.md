@@ -11,11 +11,11 @@ composer sbom        # CycloneDX 1.5 SBOM
 kcode assure --profile=fast   # while working: style, analysis, complexity, loop audit
 ```
 
-[KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`) installs the tools and runs this repository's configs. Install 1.8.0 on PHP 8.4 and check it against its published SHA-256. Mutation testing needs pcov or Xdebug. `kcode assure --plan` prints the controls `devkit.php` selects for `kcode assure`.
+[KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`) installs the tools and runs this repository's configs. Install 1.9.0 on PHP 8.4 and check it against its published SHA-256. Mutation testing needs pcov or Xdebug. `kcode assure --plan` prints the controls `devkit.php` selects for `kcode assure`.
 
 The suites need no service and no key file: `tests/Fixture/Keys` makes RSA and ECDSA key pairs and self-signed certificates at run time, `tests/Support/Idp` plays the identity provider, and `tests/Fixture/Interop` holds responses signed by signxml with their certificates only. Never commit a private key.
 
-## Code rules (KaririCode Specification 4.6.0)
+## Code rules (KaririCode Specification 4.8.1)
 
 - **Files.** `declare(strict_types=1)`, one type per file, PSR-4, PER Coding Style.
 - **Type docblocks.** Each states the domain role, its preconditions, thread-safety and side effects, a usage example and references (§17), and one tier of §32.3. The conformance suite checks the markers.
@@ -23,7 +23,7 @@ The suites need no service and no key file: `tests/Fixture/Keys` makes RSA and E
 - **Immutability.** Every class is final and readonly, but the exceptions and `InMemoryReplayCache` (ADR-004).
 - **The standards.** A rule of SPEC-001 cites the section of SAML 2.0, XML Signature 1.1 or XML Encryption 1.1 it follows, and a test checks it.
 - **Strictness.** What the package does not implement is refused, never ignored: an algorithm, a transform, a condition, a second assertion. A change that relaxes a check needs an ADR and an attack test that shows what it still refuses.
-- **Exceptions.** Thrown only through named constructors, with a code of `SamlCode`; a new code takes the next free number of its range (ADR-006). Decryption failures keep one code and one message (ADR-003).
+- **Exceptions.** One final class per code of `SamlCode`, whose private constructor fixes it; one named constructor per rule, in a fixed text that never repeats a URL, an ID or a value the message gave; what varies is typed data. A new code takes the next free number of its range (ADR-006, ADR-007; `ExceptionShapeTest`, `NamedConstructorsTest`). Decryption failures keep one rule and one message (ADR-003).
 - **Complexity.** Cyclomatic ≤ 10, cognitive ≤ 15, nesting ≤ 3, parameters ≤ 4 (§13). `tools/complexity-baseline.json` lists accepted breaches with their reasons; it may only shrink.
 - **Tests.** Every bug fix ships with a test that fails without it; every security fix, with the attack it stops.
 

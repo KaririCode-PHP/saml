@@ -8,9 +8,13 @@ use DOMDocument;
 use KaririCode\Saml\Core\Quietly;
 use KaririCode\Saml\Core\Xml\XmlLoader;
 use KaririCode\Saml\Enum\SignatureAlgorithm;
-use KaririCode\Saml\Exception\MessageRejectedException;
-use KaririCode\Saml\Exception\SamlConfigurationException;
-use KaririCode\Saml\Exception\SignatureRejectedException;
+use KaririCode\Saml\Exception\AlgorithmNotAllowedException;
+use KaririCode\Saml\Exception\BindingParameterException;
+use KaririCode\Saml\Exception\InvalidEncodingException;
+use KaririCode\Saml\Exception\InvalidSettingException;
+use KaririCode\Saml\Exception\RelayStateTooLongException;
+use KaririCode\Saml\Exception\SignatureInvalidException;
+use KaririCode\Saml\Exception\SignatureMissingException;
 use KaririCode\Saml\ValueObject\Certificate;
 use KaririCode\Saml\ValueObject\Credential;
 
@@ -67,10 +71,10 @@ final readonly class RedirectBinding
         }
 
         if ($sign) {
-            $signer = $this->signer ?? throw SamlConfigurationException::invalidSetting('signingCredential', 'is required to sign requests and logout messages');
+            $signer = $this->signer ?? throw InvalidSettingException::signingCredentialRequired();
 
             if ($this->signatureAlgorithm->isEcdsa()) {
-                throw SamlConfigurationException::invalidSetting('requestSignatureAlgorithm', 'must be RSA for the HTTP-Redirect binding');
+                throw InvalidSettingException::redirectNeedsRsa();
             }
 
             $query .= '&SigAlg=' . rawurlencode($this->signatureAlgorithm->value);
@@ -96,14 +100,14 @@ final readonly class RedirectBinding
     public function decode(string $rawQuery, string $parameter, array $certificates): array
     {
         $raw = self::parameters($rawQuery, $parameter);
-        $message = $raw[$parameter] ?? throw MessageRejectedException::bindingParameter($parameter, 'is missing');
+        $message = $raw[$parameter] ?? throw BindingParameterException::missing($parameter);
         $relayState = isset($raw['RelayState']) ? self::relayState(rawurldecode($raw['RelayState'])) : null;
         $this->verify(raw: $raw, parameter: $parameter, certificates: $certificates);
 
         $compressed = base64_decode(rawurldecode($message), true);
         $xml = $compressed === false || $compressed === '' ? null : $this->inflate($compressed);
 
-        return [$this->loader->load($xml ?? throw MessageRejectedException::invalidEncoding($parameter)), $relayState];
+        return [$this->loader->load($xml ?? throw InvalidEncodingException::of($parameter)), $relayState];
     }
 
     /** Raw DEFLATE, inflated in steps so a small message cannot unpack into a large one. */
@@ -134,13 +138,13 @@ final readonly class RedirectBinding
     private function verify(array $raw, string $parameter, array $certificates): void
     {
         if (!isset($raw['SigAlg'], $raw['Signature'])) {
-            throw SignatureRejectedException::missing($parameter);
+            throw SignatureMissingException::on($parameter);
         }
 
         $algorithm = SignatureAlgorithm::tryFrom(rawurldecode($raw['SigAlg']));
 
         if ($algorithm === null || $algorithm->isEcdsa() || !in_array(needle: $algorithm, haystack: $this->algorithms, strict: true)) {
-            throw SignatureRejectedException::algorithmNotAllowed('signature algorithm', rawurldecode($raw['SigAlg']));
+            throw AlgorithmNotAllowedException::signatureAlgorithm(rawurldecode($raw['SigAlg']));
         }
 
         $signed = $parameter . '=' . $raw[$parameter]
@@ -154,7 +158,7 @@ final readonly class RedirectBinding
             }
         }
 
-        throw SignatureRejectedException::invalid();
+        throw SignatureInvalidException::noCertificateVerifies();
     }
 
     /**
@@ -175,7 +179,7 @@ final readonly class RedirectBinding
             }
 
             if (isset($raw[$name])) {
-                throw MessageRejectedException::bindingParameter($name, 'is given more than once');
+                throw BindingParameterException::repeated($name);
             }
 
             $raw[$name] = $value;
@@ -187,7 +191,7 @@ final readonly class RedirectBinding
     private static function relayState(string $relayState): string
     {
         if (strlen($relayState) > 80) {
-            throw MessageRejectedException::relayStateTooLong();
+            throw RelayStateTooLongException::beyond80Bytes();
         }
 
         return $relayState;

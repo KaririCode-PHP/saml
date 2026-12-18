@@ -24,7 +24,6 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Credential::class)]
 #[CoversClass(KeyFacts::class)]
 #[CoversClass(EcdsaSignature::class)]
-#[CoversClass(SamlConfigurationException::class)]
 final class KeyMaterialTest extends TestCase
 {
     #[Test]

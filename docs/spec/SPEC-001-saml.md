@@ -1,8 +1,8 @@
-# SPEC-001 — kariricode/saml 1.0.0
+# SPEC-001 — kariricode/saml 2.0.0
 
 **Status:** Accepted
-**Date:** 2026-12-17
-**Specification:** KaririCode Specification 4.6.0, ARFA 1.3 level 1
+**Date:** 2026-12-18
+**Specification:** KaririCode Specification 4.8.1, ARFA 1.3 level 1
 
 The normative behaviour of the package. "MUST" and "MUST NOT" are used as in
 RFC 2119; each rule names the test class that checks it.
@@ -40,7 +40,7 @@ The `@api` types — the promise of §32.3 of the Specification — are:
 | `ValueObject` | `Login`, `NameId`, `Attribute`, `PendingRequest`, `OutboundMessage`, `LogoutRequestReceived`, `Certificate`, `PrivateKey`, `Credential` |
 | `Enum` | `Binding`, `SignatureAlgorithm`, `DigestAlgorithm`, `BlockCipher`, `KeyTransport` |
 | `Contract` | `ReplayCache` |
-| `Exception` | `SamlCode`, `SamlException`, `MessageRejectedException`, `SignatureRejectedException`, `LoginRejectedException`, `SamlConfigurationException` |
+| `Exception` | `SamlCode`, `SamlException`, the interfaces `MessageRejectedException`, `SignatureRejectedException`, `LoginRejectedException` and `SamlConfigurationException`, and the 39 final exceptions of §9 |
 | `Provider` | `SamlServiceProvider` |
 
 The 19 types of `Core\Binding`, `Core\Message`, `Core\Xml`, and `Ids`,
@@ -147,7 +147,25 @@ provider or the identity provider asks for it (`ServiceProviderTest`).
 
 Every refusal throws a `SamlException` with a `SamlCode` from block
 4800–4899 ([ADR-006](../adr/ADR-006-exceptions-and-the-saml-code-block.md),
-`ExceptionTest`, `CodeBlockRegistryTest`).
+`ExceptionTest`, `CodeBlockRegistryTest`). Each code MUST have one final
+class whose private constructor fixes it, on the kariricode/exception base of
+its family, and each rule one named constructor in a fixed text
+([ADR-007](../adr/ADR-007-one-class-per-failure.md), `ExceptionShapeTest`,
+`NamedConstructorsTest`):
+
+| Codes | Interface (family) | Exceptions |
+|---|---|---|
+| 4800–4811 | `MessageRejectedException` (Protocol) | `EmptyMessageException`, `MessageTooLargeException`, `MalformedXmlException`, `DocumentTypeDeclarationException`, `UnexpectedEncodingException`, `UnexpectedElementException`, `MissingAttributeException`, `InvalidEncodingException`, `BindingParameterException`, `RelayStateTooLongException`, `UnsupportedVersionException`, `InvalidTimestampException` |
+| 4820–4828 | `SignatureRejectedException` (Unauthenticated) | `SignatureMissingException`, `SignatureInvalidException`, `DigestMismatchException`, `AlgorithmNotAllowedException`, `ReferenceMismatchException`, `DuplicateIdException`, `MalformedSignatureException`, `DecryptionFailedException`, `EncryptionRequiredException` |
+| 4850–4863 | `LoginRejectedException` (Unauthenticated) | `StatusNotSuccessException`, `IssuerMismatchException`, `DestinationMismatchException`, `InResponseToMismatchException`, `UnsolicitedResponseException`, `AssertionCountException`, `NotYetValidException`, `ExpiredException`, `AudienceMismatchException`, `NoBearerConfirmationException`, `AssertionReplayedException`, `NoAuthnStatementException`, `UnknownConditionException`, `MissingSubjectException` |
+| 4880–4883 | `SamlConfigurationException` (Configuration) | `InvalidSettingException`, `InvalidCertificateException`, `InvalidPrivateKeyException`, `InvalidMetadataException` |
+
+A message MUST name the rule and the names SAML gives elements, attributes,
+parameters and settings, an element by the prefix SAML documents give its
+namespace, and MUST NOT repeat a URL, an entity ID, an ID or a value the
+message or the configuration gave (Specification E-047): what varies is
+typed data on the failure. Decryption failures share one rule, so they tell
+an attacker nothing ([ADR-003](../adr/ADR-003-assertion-decryption-without-an-oracle.md)).
 
 ## 10. Known limits
 
@@ -166,4 +184,4 @@ Every refusal throws a `SamlException` with a `SamlCode` from block
 `SpecConformanceTest`, `ProjectStructureTest`, `NamedArgumentsTest` and
 `CodeBlockRegistryTest` measure the rules of the Specification over the
 code; the quality record is
-[QD-V460-COMPLIANCE](../quality/QD-V460-COMPLIANCE.md).
+[QD-V480-COMPLIANCE](../quality/QD-V480-COMPLIANCE.md).

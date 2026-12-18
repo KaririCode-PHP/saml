@@ -9,6 +9,7 @@ use KaririCode\Saml\Configuration\IdentityProviderSettings;
 use KaririCode\Saml\Core\Xml\Xml;
 use KaririCode\Saml\Core\Xml\XmlLoader;
 use KaririCode\Saml\Enum\Binding;
+use KaririCode\Saml\Exception\InvalidMetadataException;
 use KaririCode\Saml\Exception\SamlConfigurationException;
 use KaririCode\Saml\Exception\SamlException;
 use KaririCode\Saml\ValueObject\Certificate;
@@ -57,14 +58,14 @@ final readonly class MetadataReader
             $descriptor = $entity === null ? null : self::descriptor($entity);
 
             if ($entity === null || $descriptor === null) {
-                throw SamlConfigurationException::invalidMetadata('it describes no SAML 2.0 identity provider' . ($entityId === null ? '' : ' with that entity ID'));
+                throw $entityId === null ? InvalidMetadataException::noIdentityProvider() : InvalidMetadataException::noSuchEntity($entityId);
             }
 
             return self::settings(entity: $entity, descriptor: $descriptor);
         } catch (SamlConfigurationException $error) {
             throw $error;
         } catch (SamlException $error) {
-            throw SamlConfigurationException::invalidMetadata($error->getMessage());
+            throw InvalidMetadataException::unreadable($error);
         }
     }
 
@@ -74,7 +75,7 @@ final readonly class MetadataReader
 
         return new IdentityProviderSettings(
             entityId: Xml::attribute($entity, 'entityID'),
-            singleSignOnServiceUrl: $redirect ?? self::location(descriptor: $descriptor, service: 'SingleSignOnService', binding: Binding::HttpPost) ?? throw SamlConfigurationException::invalidMetadata('it has no single sign-on service over HTTP-Redirect or HTTP-POST'),
+            singleSignOnServiceUrl: $redirect ?? self::location(descriptor: $descriptor, service: 'SingleSignOnService', binding: Binding::HttpPost) ?? throw InvalidMetadataException::noSingleSignOn(),
             signingCertificates: self::certificates($descriptor),
             singleSignOnBinding: $redirect === null ? Binding::HttpPost : Binding::HttpRedirect,
             singleLogoutServiceUrl: self::location(descriptor: $descriptor, service: 'SingleLogoutService', binding: Binding::HttpRedirect),
@@ -89,7 +90,7 @@ final readonly class MetadataReader
         $matching = array_values(array_filter($candidates, static fn(DOMElement $entity): bool => $entityId === null || $entity->getAttribute('entityID') === $entityId));
 
         if (count($matching) > 1) {
-            throw SamlConfigurationException::invalidMetadata('it describes several entities; name the one to use');
+            throw InvalidMetadataException::severalEntities();
         }
 
         return $matching[0] ?? null;
@@ -136,6 +137,6 @@ final readonly class MetadataReader
             }
         }
 
-        return $certificates === [] ? throw SamlConfigurationException::invalidMetadata('it publishes no signing certificate') : $certificates;
+        return $certificates === [] ? throw InvalidMetadataException::noSigningCertificate() : $certificates;
     }
 }

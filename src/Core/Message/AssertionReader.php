@@ -10,7 +10,13 @@ use KaririCode\Saml\Configuration\IdentityProviderSettings;
 use KaririCode\Saml\Configuration\ServiceProviderSettings;
 use KaririCode\Saml\Core\Instant;
 use KaririCode\Saml\Core\Xml\Xml;
-use KaririCode\Saml\Exception\LoginRejectedException;
+use KaririCode\Saml\Exception\AudienceMismatchException;
+use KaririCode\Saml\Exception\ExpiredException;
+use KaririCode\Saml\Exception\MissingSubjectException;
+use KaririCode\Saml\Exception\NoAuthnStatementException;
+use KaririCode\Saml\Exception\NoBearerConfirmationException;
+use KaririCode\Saml\Exception\NotYetValidException;
+use KaririCode\Saml\Exception\UnknownConditionException;
 use KaririCode\Saml\ValueObject\Attribute;
 use KaririCode\Saml\ValueObject\NameId;
 
@@ -82,15 +88,15 @@ final readonly class AssertionReader
     {
         foreach (['EncryptedID', 'BaseID'] as $other) {
             if (Xml::optional(parent: $subject, namespace: Xml::ASSERTION, name: $other) !== null) {
-                throw LoginRejectedException::missingSubject("saml:{$other} is not read, only saml:NameID");
+                throw MissingSubjectException::otherIdentifier('saml:' . $other);
             }
         }
 
-        $element = Xml::optional(parent: $subject, namespace: Xml::ASSERTION, name: 'NameID') ?? throw LoginRejectedException::missingSubject('saml:Subject holds no saml:NameID');
+        $element = Xml::optional(parent: $subject, namespace: Xml::ASSERTION, name: 'NameID') ?? throw MissingSubjectException::noNameId();
         $value = Xml::text($element);
 
         if ($value === '') {
-            throw LoginRejectedException::missingSubject('saml:NameID is empty');
+            throw MissingSubjectException::emptyNameId();
         }
 
         return new NameId(
@@ -104,7 +110,7 @@ final readonly class AssertionReader
     /** The NotOnOrAfter of the first bearer confirmation that holds. */
     private function bearer(DOMElement $subject, ?string $inResponseTo, DateTimeImmutable $now): DateTimeImmutable
     {
-        $reason = 'the subject has no bearer confirmation';
+        $reason = 'none';
 
         foreach (Xml::all(parent: $subject, namespace: Xml::ASSERTION, name: 'SubjectConfirmation') as $confirmation) {
             if ($confirmation->getAttribute('Method') !== Xml::BEARER) {
@@ -114,7 +120,7 @@ final readonly class AssertionReader
             $data = Xml::optional(parent: $confirmation, namespace: Xml::ASSERTION, name: 'SubjectConfirmationData');
 
             if ($data === null) {
-                $reason = 'the bearer confirmation has no data';
+                $reason = 'noData';
 
                 continue;
             }
@@ -128,21 +134,29 @@ final readonly class AssertionReader
             $reason = $failure;
         }
 
-        throw LoginRejectedException::noBearerConfirmation($reason);
+        throw match ($reason) {
+            'none' => NoBearerConfirmationException::none(),
+            'noData' => NoBearerConfirmationException::noData(),
+            'otherRecipient' => NoBearerConfirmationException::otherRecipient(),
+            'noNotOnOrAfter' => NoBearerConfirmationException::noNotOnOrAfter(),
+            'carriesNotBefore' => NoBearerConfirmationException::carriesNotBefore(),
+            'expired' => NoBearerConfirmationException::expired(),
+            default => NoBearerConfirmationException::otherRequest(),
+        };
     }
 
-    /** Why the confirmation data does not hold, or null when it holds. */
+    /** The rule the confirmation data breaks, or null when it holds. */
     private function bearerFails(DOMElement $data, ?string $inResponseTo, DateTimeImmutable $now): ?string
     {
         $skew = $this->sp->security->clockSkew;
         $notOnOrAfter = Xml::optionalAttribute($data, 'NotOnOrAfter');
 
         return match (true) {
-            $data->getAttribute('Recipient') !== $this->sp->assertionConsumerServiceUrl => 'its Recipient is not this assertion consumer service',
-            $notOnOrAfter === null => 'it carries no NotOnOrAfter',
-            $data->hasAttribute('NotBefore') => 'it carries NotBefore, which a bearer confirmation must not',
-            $now->modify("-{$skew} seconds") >= Instant::parse($notOnOrAfter, 'NotOnOrAfter') => 'it expired',
-            Xml::optionalAttribute($data, 'InResponseTo') !== $inResponseTo => 'it answers another request',
+            $data->getAttribute('Recipient') !== $this->sp->assertionConsumerServiceUrl => 'otherRecipient',
+            $notOnOrAfter === null => 'noNotOnOrAfter',
+            $data->hasAttribute('NotBefore') => 'carriesNotBefore',
+            $now->modify("-{$skew} seconds") >= Instant::parse($notOnOrAfter, 'NotOnOrAfter') => 'expired',
+            Xml::optionalAttribute($data, 'InResponseTo') !== $inResponseTo => 'otherRequest',
             default => null,
         };
     }
@@ -155,13 +169,13 @@ final readonly class AssertionReader
         $notOnOrAfter = Xml::optionalAttribute($conditions, 'NotOnOrAfter');
 
         if ($notBefore !== null && $now->modify("+{$skew} seconds") < Instant::parse($notBefore, 'NotBefore')) {
-            throw LoginRejectedException::notYetValid('saml:Conditions');
+            throw NotYetValidException::element('saml:Conditions');
         }
 
         $until = $notOnOrAfter === null ? null : Instant::parse($notOnOrAfter, 'NotOnOrAfter');
 
         if ($until !== null && $now->modify("-{$skew} seconds") >= $until) {
-            throw LoginRejectedException::expired('saml:Conditions');
+            throw ExpiredException::element('saml:Conditions');
         }
 
         $this->audiences($conditions);
@@ -179,7 +193,7 @@ final readonly class AssertionReader
             }
 
             if ($condition->namespaceURI !== Xml::ASSERTION || !in_array(needle: $condition->localName, haystack: self::KNOWN_CONDITIONS, strict: true)) {
-                throw LoginRejectedException::unknownCondition($condition->nodeName);
+                throw UnknownConditionException::cannotEvaluate($condition->nodeName);
             }
 
             if ($condition->localName === 'AudienceRestriction') {
@@ -187,13 +201,13 @@ final readonly class AssertionReader
                 $audiences = array_map(Xml::text(...), Xml::all(parent: $condition, namespace: Xml::ASSERTION, name: 'Audience'));
 
                 if (!in_array(needle: $this->sp->entityId, haystack: $audiences, strict: true)) {
-                    throw LoginRejectedException::audience($this->sp->entityId);
+                    throw AudienceMismatchException::otherAudience($this->sp->entityId);
                 }
             }
         }
 
         if (!$restricted) {
-            throw LoginRejectedException::audience($this->sp->entityId);
+            throw AudienceMismatchException::noAudienceRestriction($this->sp->entityId);
         }
     }
 
@@ -202,13 +216,13 @@ final readonly class AssertionReader
      */
     private function authnStatement(DOMElement $assertion, DateTimeImmutable $now): array
     {
-        $statement = Xml::all(parent: $assertion, namespace: Xml::ASSERTION, name: 'AuthnStatement')[0] ?? throw LoginRejectedException::noAuthnStatement();
+        $statement = Xml::all(parent: $assertion, namespace: Xml::ASSERTION, name: 'AuthnStatement')[0] ?? throw NoAuthnStatementException::none();
         $instant = Instant::parse(Xml::attribute($statement, 'AuthnInstant'), 'AuthnInstant');
         $end = Xml::optionalAttribute($statement, 'SessionNotOnOrAfter');
         $sessionEnd = $end === null ? null : Instant::parse($end, 'SessionNotOnOrAfter');
 
         if ($sessionEnd !== null && $now->modify('-' . $this->sp->security->clockSkew . ' seconds') >= $sessionEnd) {
-            throw LoginRejectedException::expired('saml:AuthnStatement');
+            throw ExpiredException::element('saml:AuthnStatement');
         }
 
         $context = Xml::optional(parent: $statement, namespace: Xml::ASSERTION, name: 'AuthnContext');

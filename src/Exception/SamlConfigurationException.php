@@ -4,55 +4,40 @@ declare(strict_types=1);
 
 namespace KaririCode\Saml\Exception;
 
-use KaririCode\Exception\ConfigurationException;
-
 // ── Exception: SamlConfigurationException ────────────────────────────
-// A setting of the package given wrong.
+// The marker of a configuration the service provider cannot work with.
 // ─────────────────────────────────────────────────────────────────────
 
 /**
- * A setting, a certificate, a private key or the identity provider's
- * metadata cannot be used. The fault is in the configuration of the
- * service provider, never in a message from the network.
+ * A setting, a certificate, a private key or identity provider metadata
+ * the service provider cannot work with (4880-4883). Thrown when the
+ * settings are built, before any message is read.
  *
- * Preconditions: none.
+ * Implemented by the final classes of family Configuration:
+ * InvalidCertificateException, InvalidMetadataException,
+ * InvalidPrivateKeyException, InvalidSettingException. Since 2.0.0 it is
+ * an interface: each failure is its own final class (ADR-007), and a catch
+ * of this name keeps working.
  *
- * Thread-safety: an exception is not shared.
+ * Preconditions: implemented only by the final exceptions of this
+ * namespace.
+ *
+ * Thread-safety: an interface.
  *
  * Side effects: none.
  *
  * Example:
  *
- *     throw SamlConfigurationException::invalidSetting('clockSkew', 'must be between 0 and 300 seconds');
+ *     try {
+ *         $idp = (new MetadataReader())->identityProvider($xml);
+ *     } catch (SamlConfigurationException $e) {
+ *         $deploy->fail($e->errorCode);
+ *     }
  *
- * References: ADR-006.
+ * References: KaririCode Specification 4.8.1 §8.4; ADR-006, ADR-007.
+ *
+ * @see https://docs.oasis-open.org/security/saml/v2.0/saml-metadata-2.0-os.pdf
  *
  * @api
  */
-final class SamlConfigurationException extends ConfigurationException implements SamlException
-{
-    private function __construct(SamlCode $code, string $message)
-    {
-        parent::__construct(errorCode: $code, message: $message);
-    }
-
-    public static function invalidSetting(string $setting, string $rule): self
-    {
-        return new self(SamlCode::InvalidSetting, 'The setting ' . self::quote($setting) . " {$rule}.");
-    }
-
-    public static function invalidCertificate(string $reason): self
-    {
-        return new self(SamlCode::InvalidCertificate, "The certificate cannot be used: {$reason}.");
-    }
-
-    public static function invalidPrivateKey(string $reason): self
-    {
-        return new self(SamlCode::InvalidPrivateKey, "The private key cannot be used: {$reason}.");
-    }
-
-    public static function invalidMetadata(string $reason): self
-    {
-        return new self(SamlCode::InvalidMetadata, "The metadata cannot be used: {$reason}.");
-    }
-}
+interface SamlConfigurationException extends SamlException {}

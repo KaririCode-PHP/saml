@@ -13,9 +13,13 @@ use KaririCode\Saml\Core\Xml\AssertionDecrypter;
 use KaririCode\Saml\Core\Xml\SignatureVerifier;
 use KaririCode\Saml\Core\Xml\Xml;
 use KaririCode\Saml\Enum\BlockCipher;
-use KaririCode\Saml\Exception\LoginRejectedException;
-use KaririCode\Saml\Exception\MessageRejectedException;
-use KaririCode\Saml\Exception\SignatureRejectedException;
+use KaririCode\Saml\Exception\AssertionCountException;
+use KaririCode\Saml\Exception\AssertionReplayedException;
+use KaririCode\Saml\Exception\EncryptionRequiredException;
+use KaririCode\Saml\Exception\InResponseToMismatchException;
+use KaririCode\Saml\Exception\SignatureMissingException;
+use KaririCode\Saml\Exception\UnexpectedElementException;
+use KaririCode\Saml\Exception\UnsolicitedResponseException;
 use KaririCode\Saml\ValueObject\Login;
 use KaririCode\Saml\ValueObject\PendingRequest;
 use Psr\Clock\ClockInterface;
@@ -69,7 +73,7 @@ final readonly class LoginResponseReader
         $response = $document->documentElement;
 
         if ($response === null || !Xml::is(node: $response, namespace: Xml::PROTOCOL, name: 'Response')) {
-            throw MessageRejectedException::unexpectedElement('samlp:Response', $response === null ? '' : Xml::name($response));
+            throw UnexpectedElementException::notTheMessage('samlp:Response', $response === null ? '' : Xml::name($response));
         }
 
         $responseId = MessageReader::header($response);
@@ -82,7 +86,7 @@ final readonly class LoginResponseReader
         $facts = $this->assertions->read(assertion: $assertion, inResponseTo: $inResponseTo, now: $this->clock->now());
 
         if (!$this->replays->consume($facts->id, $facts->keepUntil)) {
-            throw LoginRejectedException::replayed($facts->id);
+            throw AssertionReplayedException::alreadyUsed($facts->id);
         }
 
         return new Login(
@@ -105,14 +109,18 @@ final readonly class LoginResponseReader
         $found = Xml::optionalAttribute($response, 'InResponseTo');
 
         if ($pending !== null) {
-            return $found === $pending->id ? $found : throw LoginRejectedException::inResponseTo($pending->id, $found);
+            if ($found === $pending->id) {
+                return $found;
+            }
+
+            throw $found === null ? InResponseToMismatchException::answersNoRequest($pending->id) : InResponseToMismatchException::answersAnotherRequest($pending->id, $found);
         }
 
         if (!$this->sp->security->allowUnsolicited) {
-            throw LoginRejectedException::unsolicited();
+            throw UnsolicitedResponseException::notAccepted();
         }
 
-        return $found === null ? null : throw LoginRejectedException::solicited($found);
+        return $found === null ? null : throw InResponseToMismatchException::noPendingRequest($found);
     }
 
     /** The one assertion, decrypted and verified. */
@@ -122,7 +130,7 @@ final readonly class LoginResponseReader
         $assertionSigned = $this->verifier->verify(element: $assertion, trusted: $this->idp->signingCertificates);
 
         if (!$assertionSigned && $this->mustBeSigned(responseSigned: $responseSigned, cipher: $cipher)) {
-            throw SignatureRejectedException::missing('saml:Assertion');
+            throw SignatureMissingException::on('saml:Assertion');
         }
 
         return $assertion;
@@ -135,7 +143,7 @@ final readonly class LoginResponseReader
         $total = $document->getElementsByTagNameNS(Xml::ASSERTION, 'Assertion')->length
             + $document->getElementsByTagNameNS(Xml::ASSERTION, 'EncryptedAssertion')->length;
 
-        return $total === 1 && count($children) === 1 ? $children[0] : throw LoginRejectedException::assertionCount($total);
+        return $total === 1 && count($children) === 1 ? $children[0] : throw AssertionCountException::notOne($total);
     }
 
     /**
@@ -150,7 +158,7 @@ final readonly class LoginResponseReader
         }
 
         if ($this->sp->security->wantAssertionsEncrypted) {
-            throw SignatureRejectedException::encryptionRequired();
+            throw EncryptionRequiredException::inTheClear();
         }
 
         return [$assertion, null];

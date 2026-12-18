@@ -7,8 +7,11 @@ namespace KaririCode\Saml\Core\Message;
 use DOMElement;
 use KaririCode\Saml\Core\Instant;
 use KaririCode\Saml\Core\Xml\Xml;
-use KaririCode\Saml\Exception\LoginRejectedException;
-use KaririCode\Saml\Exception\MessageRejectedException;
+use KaririCode\Saml\Exception\DestinationMismatchException;
+use KaririCode\Saml\Exception\IssuerMismatchException;
+use KaririCode\Saml\Exception\StatusNotSuccessException;
+use KaririCode\Saml\Exception\UnexpectedElementException;
+use KaririCode\Saml\Exception\UnsupportedVersionException;
 
 // ── Core: MessageReader ──────────────────────────────────────────────
 // The checks every SAML message and assertion shares.
@@ -43,7 +46,7 @@ final readonly class MessageReader
         $version = Xml::attribute($element, 'Version');
 
         if ($version !== '2.0') {
-            throw MessageRejectedException::unsupportedVersion(Xml::name($element), $version);
+            throw UnsupportedVersionException::notSaml20(Xml::name($element), $version);
         }
     }
 
@@ -62,14 +65,18 @@ final readonly class MessageReader
         $issuer = Xml::optional(parent: $element, namespace: Xml::ASSERTION, name: 'Issuer');
 
         if ($issuer === null) {
-            return $required ? throw MessageRejectedException::missingElement('saml:Issuer', Xml::name($element)) : $expected;
+            return $required ? throw UnexpectedElementException::notExactlyOne('saml:Issuer', Xml::name($element)) : $expected;
         }
 
         $value = Xml::text($issuer);
         $format = Xml::optionalAttribute($issuer, 'Format');
 
-        if ($value !== $expected || ($format !== null && $format !== Xml::ENTITY_FORMAT)) {
-            throw LoginRejectedException::issuer($expected, $value);
+        if ($value !== $expected) {
+            throw IssuerMismatchException::notTheIdentityProvider($expected, $value);
+        }
+
+        if ($format !== null && $format !== Xml::ENTITY_FORMAT) {
+            throw IssuerMismatchException::notAnEntity($format);
         }
 
         return $value;
@@ -81,14 +88,14 @@ final readonly class MessageReader
 
         if ($destination === null) {
             if ($signed) {
-                throw LoginRejectedException::missingDestination();
+                throw DestinationMismatchException::missing();
             }
 
             return;
         }
 
         if ($destination !== $url) {
-            throw LoginRejectedException::destination($url, $destination);
+            throw DestinationMismatchException::elsewhere($url, $destination);
         }
     }
 
@@ -105,7 +112,7 @@ final readonly class MessageReader
         if ($codes[0] !== Xml::SUCCESS) {
             $message = Xml::optional(parent: $status, namespace: Xml::PROTOCOL, name: 'StatusMessage');
 
-            throw LoginRejectedException::status($codes, $message === null ? null : Xml::text($message));
+            throw StatusNotSuccessException::answered($codes, $message === null ? null : Xml::text($message));
         }
     }
 }

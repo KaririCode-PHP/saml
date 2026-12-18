@@ -18,11 +18,13 @@ use KaririCode\Saml\Core\Xml\Xml;
 use KaririCode\Saml\Enum\Binding;
 use KaririCode\Saml\Enum\DigestAlgorithm;
 use KaririCode\Saml\Enum\SignatureAlgorithm;
+use KaririCode\Saml\Exception\InResponseToMismatchException;
 use KaririCode\Saml\Exception\LoginRejectedException;
 use KaririCode\Saml\Exception\MessageRejectedException;
 use KaririCode\Saml\Exception\SamlCode;
 use KaririCode\Saml\Exception\SamlConfigurationException;
 use KaririCode\Saml\Exception\SignatureRejectedException;
+use KaririCode\Saml\Exception\UnexpectedElementException;
 use KaririCode\Saml\Tests\Fixture\Keys;
 use KaririCode\Saml\Tests\Support\FixedClock;
 use KaririCode\Saml\Tests\Support\Idp;
@@ -238,13 +240,18 @@ final class ServiceProviderTest extends TestCase
         $accept(Idp::redirect(Idp::logoutResponse($now, '_logout1'), 'SAMLResponse', 'back'));
         Rejection::expect(SamlCode::BindingParameter, static fn(): bool => $accept(Idp::redirect(Idp::logoutResponse($now, '_logout1'), 'SAMLResponse', 'other')));
         Rejection::expect(SamlCode::BindingParameter, static fn(): bool => $accept(Idp::redirect(Idp::logoutResponse($now, '_logout1'), 'SAMLResponse')));
-        Rejection::expect(SamlCode::InResponseToMismatch, static fn(): bool => $accept(Idp::redirect(Idp::logoutResponse($now, '_other'), 'SAMLResponse', 'back')), LoginRejectedException::class);
+        $another = Rejection::expect(SamlCode::InResponseToMismatch, static fn(): bool => $accept(Idp::redirect(Idp::logoutResponse($now, '_other'), 'SAMLResponse', 'back')), InResponseToMismatchException::class);
+        self::assertSame(['[SAML_4853] The message answers another request than the pending one.', '_logout1', '_other'], [$another->getMessage(), $another->expected, $another->found]);
+        self::assertInstanceOf(LoginRejectedException::class, $another);
+        $none = Rejection::expect(SamlCode::InResponseToMismatch, static fn(): bool => $accept(Idp::redirect(str_replace(' InResponseTo="_logout1"', '', Idp::logoutResponse($now, '_logout1')), 'SAMLResponse', 'back')), InResponseToMismatchException::class);
+        self::assertSame(['[SAML_4853] The message answers no request, and a request is pending.', '_logout1', null], [$none->getMessage(), $none->expected, $none->found]);
         Rejection::expect(SamlCode::StatusNotSuccess, static fn(): bool => $accept(Idp::redirect(Idp::logoutResponse($now, '_logout1', 'urn:oasis:names:tc:SAML:2.0:status:Responder'), 'SAMLResponse', 'back')));
         Rejection::expect(SamlCode::SignatureMissing, static fn(): bool => $accept(Idp::redirect(Idp::logoutResponse($now, '_logout1'), 'SAMLResponse', 'back', signer: false)), SignatureRejectedException::class);
         Rejection::expect(SamlCode::SignatureInvalid, static fn(): bool => $accept(Idp::redirect(Idp::logoutResponse($now, '_logout1'), 'SAMLResponse', 'back', signer: Keys::credential('attacker'))));
         Rejection::expect(SamlCode::DestinationMismatch, static fn(): bool => $accept(Idp::redirect(Idp::logoutResponse($now, '_logout1', destination: 'https://sp.example/other'), 'SAMLResponse', 'back')));
         Rejection::expect(SamlCode::IssuerMismatch, static fn(): bool => $accept(Idp::redirect(Idp::logoutResponse($now, '_logout1', issuer: 'https://evil.example'), 'SAMLResponse', 'back')));
-        Rejection::expect(SamlCode::UnexpectedElement, static fn(): bool => $accept(Idp::redirect(Idp::logoutRequest($now), 'SAMLResponse', 'back')));
+        $other = Rejection::expect(SamlCode::UnexpectedElement, static fn(): bool => $accept(Idp::redirect(Idp::logoutRequest($now), 'SAMLResponse', 'back')), UnexpectedElementException::class);
+        self::assertSame(['samlp:LogoutResponse', 'samlp:LogoutRequest'], [$other->element, $other->found]);
     }
 
     #[Test]
@@ -312,7 +319,7 @@ final class ServiceProviderTest extends TestCase
         Rejection::expect(SamlCode::DestinationMismatch, static fn(): LogoutRequestReceived => $read(str_replace(' Destination="' . Idp::SP_SLO . '"', '', $request)));
         Rejection::expect(SamlCode::UnsupportedVersion, static fn(): LogoutRequestReceived => $read(str_replace('Version="2.0"', 'Version="1.1"', $request)));
         Rejection::expect(SamlCode::MissingAttribute, static fn(): LogoutRequestReceived => $read(str_replace('ID="_logout-request1"', '', $request)));
-        self::assertSame('[SAML_4805] Expected "samlp:LogoutRequest", found "samlp:LogoutResponse".', Rejection::expect(SamlCode::UnexpectedElement, static fn(): LogoutRequestReceived => $read(Idp::logoutResponse($now, '_x')))->getMessage());
+        self::assertSame('[SAML_4805] The SAML message must be "samlp:LogoutRequest", and it is another element.', Rejection::expect(SamlCode::UnexpectedElement, static fn(): LogoutRequestReceived => $read(Idp::logoutResponse($now, '_x')))->getMessage());
     }
 
     private function provider(): ServiceProvider

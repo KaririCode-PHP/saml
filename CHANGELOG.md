@@ -4,6 +4,57 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] — 2026-12-18
+
+Conformance with KaririCode Specification 4.8.1: one final class per
+failure, one named constructor per rule, typed data instead of text, and no
+message that repeats a URL, an ID or a value the message gave (ADR-007).
+Codes and families keep their meaning; the README maps every 1.x factory to
+its 2.0 named constructors.
+
+### Changed
+
+- **Breaking:** each `SamlCode` case has its own final class, whose private
+  constructor fixes the code: 39 classes replace the shared
+  `MessageRejectedException` (4800–4811), `SignatureRejectedException`
+  (4820–4828), `LoginRejectedException` (4850–4863) and
+  `SamlConfigurationException` (4880–4883), which become interfaces of
+  `SamlException`, so a `catch` of them keeps working.
+- **Breaking:** no named constructor takes the text of its message:
+  `malformed($reason)`, `bindingParameter($parameter, $rule)`,
+  `invalidEncoding($what)`, `noBearerConfirmation($reason)`,
+  `missingSubject($reason)`, `invalidSetting($setting, $rule)`,
+  `invalidCertificate($reason)`, `invalidPrivateKey($reason)` and
+  `invalidMetadata($reason)` split into 95 named constructors in all, one
+  per rule, such as `NoBearerConfirmationException::otherRecipient()` and
+  `InvalidSettingException::clockSkewOutOfRange()`.
+- **Breaking:** no message repeats what the message or the configuration
+  gave: an issuer, a destination, the ID of a request or of an assertion, a
+  status message, an algorithm URI, the text of libxml, a Version, a
+  timestamp (E-047). They are typed data on the failure (`$expected`,
+  `$found`, `$statusCodes`, `$statusMessage`, `$algorithm`, `$id`,
+  `$version`, `$value`, `$libxmlCode`, `$libxmlLine`, `$entityId`, …); the
+  status codes of a refused login are `StatusNotSuccessException::$statusCodes`.
+- An element is named in a message by the prefix SAML documents give its
+  namespace (`samlp:`, `saml:`, `ds:`, `xenc:`, `md:`) and its local name,
+  whatever prefix the sender wrote.
+- Texts that joined two rules are two rules each: an issuer that is not the
+  identity provider or not of the entity format, an assertion addressed to
+  another service provider or to none, a response that answers no request
+  or another one, metadata without an identity provider or without the one
+  asked for, a timestamp that is not UTC or names a date that does not
+  exist, a message that is not UTF-8 markup or declares another encoding.
+- Metadata that does not read keeps the refusal of the reader as its
+  previous exception (`InvalidMetadataException::unreadable()`).
+- Decryption failures keep one rule and one message (ADR-003).
+- Tests carry `#[Test]` and no `test` prefix (§19.8); `ExceptionShapeTest`
+  and `TestNamesTest` check §8.4 and §19.8, and `NamedConstructorsTest` the
+  code, the message and the data of every named constructor.
+
+### Added
+
+- Devkit 1.9.0 in CI, pinned by its SHA-256.
+
 ## [1.0.0] — 2026-12-17
 
 The first release: a SAML 2.0 service provider on ext-dom and ext-openssl,

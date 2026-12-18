@@ -6,6 +6,7 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
 [![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%202-blue)](SECURITY.md)
+[![Spec](https://img.shields.io/badge/Spec-4.8.1-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.8.1)
 
 A SAML 2.0 service provider for PHP 8.4: single sign-on over HTTP-Redirect and HTTP-POST, single logout, metadata, and a strict XML signature verifier and assertion decrypter on ext-dom and ext-openssl, with no XML security library.
 
@@ -37,6 +38,7 @@ once. Each refusal is an exception with its own code.
 - [Architecture](#architecture)
 - [Ecosystem](#ecosystem)
 - [Errors](#errors)
+- [Upgrading from 1.x](#upgrading-from-1x)
 - [Conformance](#conformance)
 - [Compatibility](#compatibility)
 - [Development](#development)
@@ -393,12 +395,12 @@ their reasons.
 | `src/Configuration` | 3 | `ServiceProviderSettings`, `IdentityProviderSettings`, `SecurityPolicy` |
 | `src/ValueObject` | 9 | `Login`, `NameId`, `Attribute`, `PendingRequest`, `OutboundMessage`, `LogoutRequestReceived`, `Certificate`, `PrivateKey`, `Credential` |
 | `src/Enum` | 5 | `Binding`, `SignatureAlgorithm`, `DigestAlgorithm`, `BlockCipher`, `KeyTransport` |
-| `src/Exception` | 6 | `SamlCode`, `SamlException` and four exceptions |
+| `src/Exception` | 45 | `SamlCode`, `SamlException`, the four interfaces of the blocks, and one final exception per failure |
 | `src/Contract` | 1 | `ReplayCache` |
 | `src/Provider` | 1 | `SamlServiceProvider` |
 
 Details: [docs/README.md](docs/README.md). Quality gates and measured
-results: [QD-V460](docs/quality/QD-V460-COMPLIANCE.md). Working on the
+results: [QD-V480](docs/quality/QD-V480-COMPLIANCE.md). Working on the
 package: [CONTRIBUTING.md](CONTRIBUTING.md). Security policy:
 [SECURITY.md](SECURITY.md).
 
@@ -424,59 +426,66 @@ works with any framework; the application starts its own session from the
 Codes come from block 4800–4899, which `CODE-BLOCKS.md` of
 `kariricode/exception` registers for kariricode/saml under the prefix SAML.
 `$e->errorCode` is the `SamlCode` case and `getCode()` its integer.
-Messages start with `[SAML_48xx]` and name the rule that failed; a value
-they take from the message — an issuer, a destination, an algorithm — is
-quoted and escaped. Log them; show the user a page of your own. Every
-exception implements `SamlException` and extends the kariricode/exception
-base of its family ([ADR-006](docs/adr/ADR-006-exceptions-and-the-saml-code-block.md)):
-`MessageRejectedException` (Protocol) for a message that cannot be read,
-`SignatureRejectedException` and `LoginRejectedException` (Unauthenticated)
-for what cannot be trusted, and `SamlConfigurationException`
-(Configuration) for a setting.
+Messages start with `[SAML_48xx]` and name the rule that failed and the
+names SAML gives elements, attributes, parameters and settings; never a
+URL, an entity ID, an ID or a value the message gave (Specification E-047).
+What the message gave is typed data on the failure: `$expected`, `$found`,
+`$statusCodes`, `$statusMessage`, `$algorithm`, `$id`, `$version`, `$value`,
+…. Log them; show the user a page of your own. Every failure is one final
+class, whose private constructor fixes its code, on the kariricode/exception
+base of its family, and each named constructor states one rule. Every
+exception implements `SamlException`; `MessageRejectedException` (Protocol)
+takes the failures of a message that cannot be read,
+`SignatureRejectedException` and `LoginRejectedException`
+(Unauthenticated) those of what cannot be trusted, and
+`SamlConfigurationException` (Configuration) those of a setting
+([ADR-006](docs/adr/ADR-006-exceptions-and-the-saml-code-block.md),
+[ADR-007](docs/adr/ADR-007-one-class-per-failure.md)).
 
-| Code | `SamlCode` case | Meaning |
-|---|---|---|
-| SAML_4800 | `EmptyMessage` | the message is empty |
-| SAML_4801 | `MessageTooLarge` | larger than `maxMessageBytes` |
-| SAML_4802 | `MalformedXml` | not well-formed XML |
-| SAML_4803 | `DocumentTypeDeclaration` | a DOCTYPE or an ENTITY |
-| SAML_4804 | `UnexpectedEncoding` | not UTF-8, or not starting with `<` |
-| SAML_4805 | `UnexpectedElement` | an element the schema does not put there, or a missing one |
-| SAML_4806 | `MissingAttribute` | a required attribute absent or empty |
-| SAML_4807 | `InvalidEncoding` | base64 or DEFLATE that does not decode |
-| SAML_4808 | `BindingParameter` | a binding parameter missing, repeated or not matching |
-| SAML_4809 | `RelayStateTooLong` | RelayState over 80 bytes |
-| SAML_4810 | `UnsupportedVersion` | not SAML 2.0 |
-| SAML_4811 | `InvalidTimestamp` | an instant that is not UTC `xs:dateTime` |
-| SAML_4820 | `SignatureMissing` | an element that must be signed is not |
-| SAML_4821 | `SignatureInvalid` | no configured certificate verifies the signature |
-| SAML_4822 | `DigestMismatch` | the element changed after it was signed |
-| SAML_4823 | `AlgorithmNotAllowed` | an algorithm or transform outside the allowlist |
-| SAML_4824 | `ReferenceMismatch` | the signature references something else |
-| SAML_4825 | `DuplicateId` | the ID appears twice |
-| SAML_4826 | `MalformedSignature` | the signature's structure |
-| SAML_4827 | `DecryptionFailed` | the encrypted assertion cannot be decrypted |
-| SAML_4828 | `EncryptionRequired` | a plain assertion when encryption is required |
-| SAML_4850 | `StatusNotSuccess` | the identity provider did not succeed; `$e->statusCodes` |
-| SAML_4851 | `IssuerMismatch` | another issuer |
-| SAML_4852 | `DestinationMismatch` | sent to another endpoint, or signed without Destination |
-| SAML_4853 | `InResponseToMismatch` | answers another request, or none |
-| SAML_4854 | `UnsolicitedResponse` | answers no request, and that is not allowed |
-| SAML_4855 | `AssertionCount` | not exactly one assertion in the document |
-| SAML_4856 | `NotYetValid` | before `NotBefore` |
-| SAML_4857 | `Expired` | at or after `NotOnOrAfter` |
-| SAML_4858 | `AudienceMismatch` | not addressed to this service provider |
-| SAML_4859 | `NoBearerConfirmation` | no bearer confirmation holds |
-| SAML_4860 | `Replayed` | the assertion was already used |
-| SAML_4861 | `NoAuthnStatement` | no authentication statement |
-| SAML_4862 | `UnknownCondition` | a condition the service provider cannot evaluate |
-| SAML_4863 | `MissingSubject` | no usable `saml:NameID` |
-| SAML_4880 | `InvalidSetting` | a setting out of its rules |
-| SAML_4881 | `InvalidCertificate` | a certificate that is not X.509 or has a weak key |
-| SAML_4882 | `InvalidPrivateKey` | a private key that cannot be read or is weak |
-| SAML_4883 | `InvalidMetadata` | metadata that describes no usable identity provider |
+| Code | `SamlCode` case | Exception (family) | Named constructors | Meaning |
+|---|---|---|---|---|
+| SAML_4800 | `EmptyMessage` | `EmptyMessageException` (Protocol) | `noContent` | the message is empty |
+| SAML_4801 | `MessageTooLarge` | `MessageTooLargeException` (Protocol) | `beyond` | larger than `maxMessageBytes` |
+| SAML_4802 | `MalformedXml` | `MalformedXmlException` (Protocol) | `notWellFormed` | not well-formed XML |
+| SAML_4803 | `DocumentTypeDeclaration` | `DocumentTypeDeclarationException` (Protocol) | `declared` | a DOCTYPE or an ENTITY |
+| SAML_4804 | `UnexpectedEncoding` | `UnexpectedEncodingException` (Protocol) | `notUtf8Markup`, `otherEncodingDeclared` | not UTF-8, or not starting with `<` |
+| SAML_4805 | `UnexpectedElement` | `UnexpectedElementException` (Protocol) | `notExactlyOne`, `notTheMessage`, `textExpected` | an element the schema does not put there, or a missing one |
+| SAML_4806 | `MissingAttribute` | `MissingAttributeException` (Protocol) | `on` | a required attribute absent or empty |
+| SAML_4807 | `InvalidEncoding` | `InvalidEncodingException` (Protocol) | `of` | base64 or DEFLATE that does not decode |
+| SAML_4808 | `BindingParameter` | `BindingParameterException` (Protocol) | `missing`, `repeated`, `relayStateMismatch` | a binding parameter missing, repeated or not matching |
+| SAML_4809 | `RelayStateTooLong` | `RelayStateTooLongException` (Protocol) | `beyond80Bytes` | RelayState over 80 bytes |
+| SAML_4810 | `UnsupportedVersion` | `UnsupportedVersionException` (Protocol) | `notSaml20` | not SAML 2.0 |
+| SAML_4811 | `InvalidTimestamp` | `InvalidTimestampException` (Protocol) | `notUtcDateTime`, `noSuchDate` | an instant that is not UTC `xs:dateTime` |
+| SAML_4820 | `SignatureMissing` | `SignatureMissingException` (Unauthenticated) | `on` | an element that must be signed is not |
+| SAML_4821 | `SignatureInvalid` | `SignatureInvalidException` (Unauthenticated) | `noCertificateVerifies` | no configured certificate verifies the signature |
+| SAML_4822 | `DigestMismatch` | `DigestMismatchException` (Unauthenticated) | `changedAfterSigning` | the element changed after it was signed |
+| SAML_4823 | `AlgorithmNotAllowed` | `AlgorithmNotAllowedException` (Unauthenticated) | `signatureAlgorithm`, `digestAlgorithm`, `canonicalization`, `transformChain`, `encryptedDataType`, `encryptionAlgorithm`, `keyTransport` | an algorithm or transform outside the allowlist |
+| SAML_4824 | `ReferenceMismatch` | `ReferenceMismatchException` (Unauthenticated) | `notTheSignedElement` | the signature references something else |
+| SAML_4825 | `DuplicateId` | `DuplicateIdException` (Unauthenticated) | `onSeveralElements` | the ID appears twice |
+| SAML_4826 | `MalformedSignature` | `MalformedSignatureException` (Unauthenticated) | `severalSignatures`, `signatureChildren`, `signedInfoChildren`, `inclusiveNamespacesOnly`, `notBase64`, `ecdsaLength`, `ecdsaNotDer` | the signature's structure |
+| SAML_4827 | `DecryptionFailed` | `DecryptionFailedException` (Unauthenticated) | `couldNotDecrypt` | the encrypted assertion cannot be decrypted |
+| SAML_4828 | `EncryptionRequired` | `EncryptionRequiredException` (Unauthenticated) | `inTheClear` | a plain assertion when encryption is required |
+| SAML_4850 | `StatusNotSuccess` | `StatusNotSuccessException` (Unauthenticated) | `answered` | the identity provider did not succeed; `$e->statusCodes`, `$e->statusMessage` |
+| SAML_4851 | `IssuerMismatch` | `IssuerMismatchException` (Unauthenticated) | `notTheIdentityProvider`, `notAnEntity` | another issuer |
+| SAML_4852 | `DestinationMismatch` | `DestinationMismatchException` (Unauthenticated) | `elsewhere`, `missing` | sent to another endpoint, or signed without Destination |
+| SAML_4853 | `InResponseToMismatch` | `InResponseToMismatchException` (Unauthenticated) | `answersNoRequest`, `answersAnotherRequest`, `noPendingRequest` | answers another request, or none |
+| SAML_4854 | `UnsolicitedResponse` | `UnsolicitedResponseException` (Unauthenticated) | `notAccepted` | answers no request, and that is not allowed |
+| SAML_4855 | `AssertionCount` | `AssertionCountException` (Unauthenticated) | `notOne` | not exactly one assertion in the document |
+| SAML_4856 | `NotYetValid` | `NotYetValidException` (Unauthenticated) | `element` | before `NotBefore` |
+| SAML_4857 | `Expired` | `ExpiredException` (Unauthenticated) | `element` | at or after `NotOnOrAfter` |
+| SAML_4858 | `AudienceMismatch` | `AudienceMismatchException` (Unauthenticated) | `otherAudience`, `noAudienceRestriction` | not addressed to this service provider |
+| SAML_4859 | `NoBearerConfirmation` | `NoBearerConfirmationException` (Unauthenticated) | `none`, `noData`, `otherRecipient`, `noNotOnOrAfter`, `carriesNotBefore`, `expired`, `otherRequest` | no bearer confirmation holds |
+| SAML_4860 | `Replayed` | `AssertionReplayedException` (Unauthenticated) | `alreadyUsed` | the assertion was already used |
+| SAML_4861 | `NoAuthnStatement` | `NoAuthnStatementException` (Unauthenticated) | `none` | no authentication statement |
+| SAML_4862 | `UnknownCondition` | `UnknownConditionException` (Unauthenticated) | `cannotEvaluate` | a condition the service provider cannot evaluate |
+| SAML_4863 | `MissingSubject` | `MissingSubjectException` (Unauthenticated) | `otherIdentifier`, `noNameId`, `emptyNameId`, `logoutWithoutNameId` | no usable `saml:NameID` |
+| SAML_4880 | `InvalidSetting` | `InvalidSettingException` (Configuration) | `notAbsoluteUrl`, `malformedEntityId`, `noSigningCertificates`, `signingCredentialRequired`, `requestAlgorithmOfAnotherKey`, `redirectNeedsRsa`, `algorithmOfAnotherKey`, `decryptionCredentialsNotCredentials`, `noDecryptionCredential`, `idpLogoutUrlRequired`, `spLogoutUrlRequired`, `clockSkewOutOfRange`, `maxMessageBytesOutOfRange`, `notAListOf` | a setting out of its rules |
+| SAML_4881 | `InvalidCertificate` | `InvalidCertificateException` (Configuration) | `noPemBlock`, `notBase64`, `notX509`, `weakKey` | a certificate that is not X.509 or has a weak key |
+| SAML_4882 | `InvalidPrivateKey` | `InvalidPrivateKeyException` (Configuration) | `notPem`, `weakKey`, `notOfCertificate`, `cannotSign` | a private key that cannot be read or is weak |
+| SAML_4883 | `InvalidMetadata` | `InvalidMetadataException` (Configuration) | `noIdentityProvider`, `noSuchEntity`, `severalEntities`, `noSingleSignOn`, `noSigningCertificate`, `unreadable` | metadata that describes no usable identity provider |
 
 ```php
+use KaririCode\Saml\Exception\AssertionReplayedException;
 use KaririCode\Saml\Exception\LoginRejectedException;
 use KaririCode\Saml\Exception\SamlCode;
 use KaririCode\Saml\Exception\SamlException;
@@ -490,19 +499,61 @@ try {
     $sp->acceptLogin($response, null, $pending);   // the same response again
 } catch (SamlException $e) {
     var_dump($e instanceof LoginRejectedException, $e->errorCode === SamlCode::Replayed);   // bool(true) bool(true)
+    echo $e->getMessage(), "\n";   // [SAML_4860] The assertion was already used.
+    var_dump($e instanceof AssertionReplayedException && $e->id !== '');   // bool(true)
 }
 ```
 
+## Upgrading from 1.x
+
+2.0.0 keeps the codes, the families and the meaning of every failure, and
+`catch` of the four names of 1.x keeps working: they are now the
+interfaces of their blocks. What changes is how a failure is built and
+read: the named constructors of 1.x are gone, each code has its own final
+class, no message repeats a value the message gave, and the status codes of
+a refused login are on `StatusNotSuccessException`
+([ADR-007](docs/adr/ADR-007-one-class-per-failure.md)).
+
+| 1.x | 2.0 |
+|---|---|
+| `MessageRejectedException::empty()`, `tooLarge()`, `malformed($reason)`, `documentType()` | `EmptyMessageException::noContent()`, `MessageTooLargeException::beyond()`, `MalformedXmlException::notWellFormed($libxmlCode, $libxmlLine)`, `DocumentTypeDeclarationException::declared()` |
+| `MessageRejectedException::encoding()` | `UnexpectedEncodingException::notUtf8Markup()`, `otherEncodingDeclared()` |
+| `MessageRejectedException::unexpectedElement()`, `missingElement()` | `UnexpectedElementException::notTheMessage()`, `textExpected()`, `notExactlyOne()` |
+| `MessageRejectedException::missingAttribute()` | `MissingAttributeException::on()` |
+| `MessageRejectedException::invalidEncoding($what)` | `InvalidEncodingException::of($field)` |
+| `MessageRejectedException::bindingParameter($parameter, $rule)` | `BindingParameterException::missing()`, `repeated()`, `relayStateMismatch()` |
+| `MessageRejectedException::relayStateTooLong()` | `RelayStateTooLongException::beyond80Bytes()` |
+| `MessageRejectedException::unsupportedVersion()` | `UnsupportedVersionException::notSaml20()` |
+| `MessageRejectedException::invalidTimestamp()` | `InvalidTimestampException::notUtcDateTime()`, `noSuchDate()` |
+| `SignatureRejectedException::missing()`, `invalid()`, `digestMismatch()` | `SignatureMissingException::on()`, `SignatureInvalidException::noCertificateVerifies()`, `DigestMismatchException::changedAfterSigning()` |
+| `SignatureRejectedException::algorithmNotAllowed($kind, $algorithm)` | the 7 named constructors of `AlgorithmNotAllowedException`, one per kind |
+| `SignatureRejectedException::referenceMismatch()`, `duplicateId()` | `ReferenceMismatchException::notTheSignedElement()`, `DuplicateIdException::onSeveralElements()` |
+| `SignatureRejectedException::malformed($reason)` | the 7 named constructors of `MalformedSignatureException` |
+| `SignatureRejectedException::decryptionFailed()`, `encryptionRequired()` | `DecryptionFailedException::couldNotDecrypt()`, `EncryptionRequiredException::inTheClear()` |
+| `LoginRejectedException::status()` | `StatusNotSuccessException::answered()` |
+| `LoginRejectedException::issuer()` | `IssuerMismatchException::notTheIdentityProvider()`, `notAnEntity()` |
+| `LoginRejectedException::destination()`, `missingDestination()` | `DestinationMismatchException::elsewhere()`, `missing()` |
+| `LoginRejectedException::inResponseTo()`, `solicited()`, `unsolicited()` | `InResponseToMismatchException::answersNoRequest()`, `answersAnotherRequest()`, `noPendingRequest()`; `UnsolicitedResponseException::notAccepted()` |
+| `LoginRejectedException::assertionCount()`, `notYetValid()`, `expired()` | `AssertionCountException::notOne()`, `NotYetValidException::element()`, `ExpiredException::element()` |
+| `LoginRejectedException::audience()` | `AudienceMismatchException::otherAudience()`, `noAudienceRestriction()` |
+| `LoginRejectedException::noBearerConfirmation($reason)` | the 7 named constructors of `NoBearerConfirmationException` |
+| `LoginRejectedException::replayed()`, `noAuthnStatement()`, `unknownCondition()` | `AssertionReplayedException::alreadyUsed()`, `NoAuthnStatementException::none()`, `UnknownConditionException::cannotEvaluate()` |
+| `LoginRejectedException::missingSubject($reason)` | `MissingSubjectException::otherIdentifier()`, `noNameId()`, `emptyNameId()`, `logoutWithoutNameId()` |
+| `SamlConfigurationException::invalidSetting($setting, $rule)` | the 14 named constructors of `InvalidSettingException` |
+| `SamlConfigurationException::invalidCertificate($reason)` | `InvalidCertificateException::noPemBlock()`, `notBase64()`, `notX509()`, `weakKey()` |
+| `SamlConfigurationException::invalidPrivateKey($reason)` | `InvalidPrivateKeyException::notPem()`, `weakKey()`, `notOfCertificate()`, `cannotSign()` |
+| `SamlConfigurationException::invalidMetadata($reason)` | `InvalidMetadataException::noIdentityProvider()`, `noSuchEntity()`, `severalEntities()`, `noSingleSignOn()`, `noSigningCertificate()`, `unreadable()` |
+
 ## Conformance
 
-This revision declares KaririCode Specification 4.6.0, ARFA 1.3 level 1 and
+This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and
 ASVS 5.0 level 2 (`composer.json`, `extra.kariricode`). Its quality record,
 measured on the CI run of the revision, is
-[QD-V460-COMPLIANCE](docs/quality/QD-V460-COMPLIANCE.md).
+[QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md).
 
 | Standard | Declared in `composer.json` |
 |---|---|
-| KaririCode Specification | 4.6.0 |
+| KaririCode Specification | 4.8.1 |
 | ARFA | 1.3, level 1 |
 | OWASP ASVS | 5.0, level 2 |
 | Error codes | SAML 4800–4899 |
@@ -517,10 +568,10 @@ identifiers ([SPEC-001 §1](docs/spec/SPEC-001-saml.md#1-scope)). The ASVS
 
 ## Compatibility
 
-The 30 `@api` types are covered: within 1.x, a release does not remove or
+The 69 `@api` types are covered: within 2.x, a release does not remove or
 rename a type, a public method, a public property, a constant or an enum
 case, and does not change a signature in a way that breaks a caller
-(KaririCode Specification 4.6 §32.3). The promise also covers the codes of
+(KaririCode Specification 4.8 §32.3). The promise also covers the codes of
 `SamlCode` and the defaults of `SecurityPolicy`, which a release may only
 make stricter in a major version. Message texts are not part of it; the 19
 types of `Core\Binding`, `Core\Message`, `Core\Xml` and the helpers of
@@ -531,7 +582,7 @@ types of `Core\Binding`, `Core\Message`, `Core\Xml` and the helpers of
 The tools come from [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit)
 (`kcode`): `devkit.php` pins them, `devkit.lock` locks what they install,
 and they run the configs committed at the root; `require-dev` is empty.
-Install kcode 1.8.0 once, on PHP 8.4, then:
+Install kcode 1.9.0 once, on PHP 8.4, then:
 
 ```bash
 composer install    # the runtime, from composer.lock
@@ -561,8 +612,9 @@ of this README with the demo identity provider of `tests/Documentation`.
 
 ## Documentation
 
-- [SPEC-001: kariricode/saml 1.0.0](docs/spec/SPEC-001-saml.md)
-- [Architecture decision records](docs/adr) (6)
+- [SPEC-001: kariricode/saml 2.0.0](docs/spec/SPEC-001-saml.md)
+- [Architecture decision records](docs/adr) (7)
+- [QD-V480-COMPLIANCE: kariricode/saml](docs/quality/QD-V480-COMPLIANCE.md)
 - [QD-V460-COMPLIANCE: kariricode/saml](docs/quality/QD-V460-COMPLIANCE.md)
 - [KaririCode\Saml — Documentation](docs/README.md)
 

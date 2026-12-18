@@ -8,7 +8,12 @@ use DOMElement;
 use DOMXPath;
 use KaririCode\Saml\Enum\DigestAlgorithm;
 use KaririCode\Saml\Enum\SignatureAlgorithm;
-use KaririCode\Saml\Exception\SignatureRejectedException;
+use KaririCode\Saml\Exception\AlgorithmNotAllowedException;
+use KaririCode\Saml\Exception\DigestMismatchException;
+use KaririCode\Saml\Exception\DuplicateIdException;
+use KaririCode\Saml\Exception\MalformedSignatureException;
+use KaririCode\Saml\Exception\ReferenceMismatchException;
+use KaririCode\Saml\Exception\SignatureInvalidException;
 use KaririCode\Saml\ValueObject\Certificate;
 
 // ── Core: SignatureVerifier ──────────────────────────────────────────
@@ -72,7 +77,7 @@ final readonly class SignatureVerifier
         }
 
         if (count($signatures) > 1) {
-            throw SignatureRejectedException::malformed('the element carries more than one signature');
+            throw MalformedSignatureException::severalSignatures();
         }
 
         [$signedInfo, $value] = $this->structure($signatures[0]);
@@ -88,7 +93,7 @@ final readonly class SignatureVerifier
             }
         }
 
-        throw SignatureRejectedException::invalid();
+        throw SignatureInvalidException::noCertificateVerifies();
     }
 
     /**
@@ -107,7 +112,7 @@ final readonly class SignatureVerifier
         }
 
         if ($names !== ['SignedInfo', 'SignatureValue'] && $names !== ['SignedInfo', 'SignatureValue', 'KeyInfo']) {
-            throw SignatureRejectedException::malformed('ds:Signature must hold ds:SignedInfo, ds:SignatureValue and at most ds:KeyInfo');
+            throw MalformedSignatureException::signatureChildren();
         }
 
         $value = self::base64(Xml::one(parent: $signature, namespace: Xml::DSIG, name: 'SignatureValue'));
@@ -129,7 +134,7 @@ final readonly class SignatureVerifier
         }
 
         if ($names !== ['CanonicalizationMethod', 'SignatureMethod', 'Reference']) {
-            throw SignatureRejectedException::malformed('ds:SignedInfo must hold one canonicalization method, one signature method and one reference');
+            throw MalformedSignatureException::signedInfoChildren();
         }
 
         $method = Xml::one(parent: $signedInfo, namespace: Xml::DSIG, name: 'CanonicalizationMethod');
@@ -138,7 +143,7 @@ final readonly class SignatureVerifier
         $algorithm = SignatureAlgorithm::tryFrom($signatureMethod->getAttribute('Algorithm'));
 
         if ($algorithm === null || !in_array(needle: $algorithm, haystack: $this->signatureAlgorithms, strict: true) || Xml::firstElement($signatureMethod) !== null) {
-            throw SignatureRejectedException::algorithmNotAllowed('signature algorithm', $signatureMethod->getAttribute('Algorithm'));
+            throw AlgorithmNotAllowedException::signatureAlgorithm($signatureMethod->getAttribute('Algorithm'));
         }
 
         return [$canonicalization, $prefixes, $algorithm, Xml::one(parent: $signedInfo, namespace: Xml::DSIG, name: 'Reference')];
@@ -149,13 +154,13 @@ final readonly class SignatureVerifier
         $id = $element->getAttribute('ID');
 
         if (preg_match(self::ID, $id) !== 1 || $reference->getAttribute('URI') !== '#' . $id) {
-            throw SignatureRejectedException::referenceMismatch();
+            throw ReferenceMismatchException::notTheSignedElement();
         }
 
         $matches = (new DOMXPath(Xml::document($element)))->query("//*[@ID='{$id}' or @Id='{$id}' or @id='{$id}' or @xml:id='{$id}']");
 
         if ($matches === false || $matches->length !== 1) {
-            throw SignatureRejectedException::duplicateId($id);
+            throw DuplicateIdException::onSeveralElements($id);
         }
 
         return $id;
@@ -169,7 +174,7 @@ final readonly class SignatureVerifier
         $target = $nodes === false ? null : $nodes->item(0);
 
         if (!$target instanceof DOMElement) {
-            throw SignatureRejectedException::referenceMismatch(); // @codeCoverageIgnore
+            throw ReferenceMismatchException::notTheSignedElement(); // @codeCoverageIgnore
         }
 
         foreach (Xml::all(parent: $target, namespace: Xml::DSIG, name: 'Signature') as $signature) {
@@ -181,7 +186,7 @@ final readonly class SignatureVerifier
         $canonical = $target->C14N(exclusive: true, withComments: false, nsPrefixes: $prefixes);
 
         if (!is_string($canonical) || !hash_equals($expected, hash($digest->hash(), $canonical, true))) {
-            throw SignatureRejectedException::digestMismatch();
+            throw DigestMismatchException::changedAfterSigning();
         }
     }
 
@@ -197,7 +202,7 @@ final readonly class SignatureVerifier
         $algorithms = array_map(static fn(DOMElement $transform): string => $transform->getAttribute('Algorithm'), $transforms);
 
         if (count($transforms) !== 2 || $algorithms[0] !== Xml::ENVELOPED || Xml::firstElement($transforms[0]) !== null) {
-            throw SignatureRejectedException::algorithmNotAllowed('transform chain', implode(' ', $algorithms));
+            throw AlgorithmNotAllowedException::transformChain(implode(' ', $algorithms));
         }
 
         [, $prefixes] = self::canonicalization($transforms[1]);
@@ -205,7 +210,7 @@ final readonly class SignatureVerifier
         $digest = DigestAlgorithm::tryFrom($method->getAttribute('Algorithm'));
 
         if ($digest === null || !in_array(needle: $digest, haystack: $this->digestAlgorithms, strict: true)) {
-            throw SignatureRejectedException::algorithmNotAllowed('digest algorithm', $method->getAttribute('Algorithm'));
+            throw AlgorithmNotAllowedException::digestAlgorithm($method->getAttribute('Algorithm'));
         }
 
         return [$prefixes, $digest];
@@ -221,14 +226,14 @@ final readonly class SignatureVerifier
         $algorithm = $method->getAttribute('Algorithm');
 
         if ($algorithm !== Xml::EXC_C14N && $algorithm !== Xml::EXC_C14N_COMMENTS) {
-            throw SignatureRejectedException::algorithmNotAllowed('canonicalization', $algorithm);
+            throw AlgorithmNotAllowedException::canonicalization($algorithm);
         }
 
         $inclusive = Xml::optional(parent: $method, namespace: Xml::EXC_C14N, name: 'InclusiveNamespaces');
 
         foreach ($method->childNodes as $child) {
             if ($child instanceof DOMElement && $child !== $inclusive) {
-                throw SignatureRejectedException::malformed('a canonicalization method holds only InclusiveNamespaces');
+                throw MalformedSignatureException::inclusiveNamespacesOnly();
             }
         }
 
@@ -246,7 +251,7 @@ final readonly class SignatureVerifier
         $decoded = base64_decode((string) preg_replace('/\s+/', '', $element->textContent), true);
 
         if ($decoded === false || $decoded === '') {
-            throw SignatureRejectedException::malformed(Xml::name($element) . ' is not base64');
+            throw MalformedSignatureException::notBase64(Xml::name($element));
         }
 
         return $decoded;

@@ -117,7 +117,7 @@ final class SpecConformanceTest extends TestCase
         }
 
         self::assertSame([], $found);
-        self::assertCount(49, self::types(), 'src/ holds the 49 types of SPEC-001 §2');
+        self::assertCount(88, self::types(), 'src/ holds the 88 types of SPEC-001 §2');
     }
 
     #[Test]
@@ -419,7 +419,21 @@ final class SpecConformanceTest extends TestCase
             $exceptions[] = $type->getShortName();
         }
 
-        self::assertSame(['LoginRejectedException', 'MessageRejectedException', 'SamlConfigurationException', 'SignatureRejectedException'], $exceptions);
+        self::assertSame([
+            'AlgorithmNotAllowedException', 'AssertionCountException', 'AssertionReplayedException',
+            'AudienceMismatchException', 'BindingParameterException', 'DecryptionFailedException',
+            'DestinationMismatchException', 'DigestMismatchException', 'DocumentTypeDeclarationException',
+            'DuplicateIdException', 'EmptyMessageException', 'EncryptionRequiredException', 'ExpiredException',
+            'InResponseToMismatchException', 'InvalidCertificateException', 'InvalidEncodingException',
+            'InvalidMetadataException', 'InvalidPrivateKeyException', 'InvalidSettingException',
+            'InvalidTimestampException', 'IssuerMismatchException', 'MalformedSignatureException',
+            'MalformedXmlException', 'MessageTooLargeException', 'MissingAttributeException',
+            'MissingSubjectException', 'NoAuthnStatementException', 'NoBearerConfirmationException',
+            'NotYetValidException', 'ReferenceMismatchException', 'RelayStateTooLongException',
+            'SignatureInvalidException', 'SignatureMissingException', 'StatusNotSuccessException',
+            'UnexpectedElementException', 'UnexpectedEncodingException', 'UnknownConditionException',
+            'UnsolicitedResponseException', 'UnsupportedVersionException',
+        ], $exceptions, 'one final class per SamlCode case (ADR-007)');
     }
 
     #[Test]
@@ -537,7 +551,7 @@ final class SpecConformanceTest extends TestCase
     public function adrsFollowTheCanonicalSections(): void
     {
         $adrs = self::glob('/docs/adr/ADR-[0-9][0-9][0-9]-*.md');
-        self::assertCount(6, $adrs);
+        self::assertCount(7, $adrs);
 
         foreach ($adrs as $adr) {
             preg_match_all('/^## (.+)$/m', (string) file_get_contents($adr), $sections);
@@ -562,7 +576,7 @@ final class SpecConformanceTest extends TestCase
         // No QA tool in require-dev: the toolchain comes from devkit.php.
         self::assertNull(self::at($composer, 'require-dev'));
         self::assertSame(
-            ['arfa' => ['version' => '1.3', 'level' => 1], 'asvs' => ['version' => '5.0', 'level' => 2], 'spec' => '4.6.0', 'error-code-range' => 'SAML 4800–4899'],
+            ['arfa' => ['version' => '1.3', 'level' => 1], 'asvs' => ['version' => '5.0', 'level' => 2], 'spec' => '4.8.1', 'error-code-range' => 'SAML 4800–4899'],
             self::at($composer, 'extra', 'kariricode'),
             '§29.3 G4 and E-044',
         );

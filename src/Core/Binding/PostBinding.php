@@ -7,7 +7,9 @@ namespace KaririCode\Saml\Core\Binding;
 use DOMDocument;
 use KaririCode\Saml\Core\Xml\XmlLoader;
 use KaririCode\Saml\Enum\Binding;
-use KaririCode\Saml\Exception\MessageRejectedException;
+use KaririCode\Saml\Exception\InvalidEncodingException;
+use KaririCode\Saml\Exception\MessageTooLargeException;
+use KaririCode\Saml\Exception\RelayStateTooLongException;
 use KaririCode\Saml\ValueObject\OutboundMessage;
 use KaririCode\Saml\ValueObject\PendingRequest;
 
@@ -49,7 +51,7 @@ final readonly class PostBinding
 
         if ($relayState !== null) {
             if (strlen($relayState) > 80) {
-                throw MessageRejectedException::relayStateTooLong();
+                throw RelayStateTooLongException::beyond80Bytes();
             }
 
             $fields['RelayState'] = $relayState;
@@ -61,13 +63,13 @@ final readonly class PostBinding
     public function decode(string $encoded): DOMDocument
     {
         if (strlen($encoded) > intdiv($this->maxBytes * 4, 3) + 4096) {
-            throw MessageRejectedException::tooLarge($this->maxBytes);
+            throw MessageTooLargeException::beyond($this->maxBytes);
         }
 
         $xml = base64_decode((string) preg_replace('/[\r\n\t ]+/', '', $encoded), true);
 
         if ($xml === false) {
-            throw MessageRejectedException::invalidEncoding('SAMLResponse');
+            throw InvalidEncodingException::of('SAMLResponse');
         }
 
         return $this->loader->load($xml);

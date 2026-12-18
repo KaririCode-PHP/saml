@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Saml\ValueObject;
 
-use KaririCode\Saml\Exception\SamlConfigurationException;
+use KaririCode\Saml\Exception\InvalidPrivateKeyException;
 
 // ── ValueObject: Credential ──────────────────────────────────────────
 // A private key with the certificate that publishes its public half.
@@ -36,7 +36,7 @@ final readonly class Credential
         public Certificate $certificate,
     ) {
         if (!$certificate->pairsWith($privateKey)) {
-            throw SamlConfigurationException::invalidPrivateKey('the certificate does not publish this key');
+            throw InvalidPrivateKeyException::notOfCertificate();
         }
     }
 }

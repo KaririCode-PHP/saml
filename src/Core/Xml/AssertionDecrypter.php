@@ -8,8 +8,11 @@ use DOMElement;
 use DOMXPath;
 use KaririCode\Saml\Enum\BlockCipher;
 use KaririCode\Saml\Enum\KeyTransport;
+use KaririCode\Saml\Exception\AlgorithmNotAllowedException;
+use KaririCode\Saml\Exception\DecryptionFailedException;
+use KaririCode\Saml\Exception\InvalidEncodingException;
 use KaririCode\Saml\Exception\MessageRejectedException;
-use KaririCode\Saml\Exception\SignatureRejectedException;
+use KaririCode\Saml\Exception\UnexpectedElementException;
 use KaririCode\Saml\ValueObject\Credential;
 
 // ── Core: AssertionDecrypter ─────────────────────────────────────────
@@ -70,7 +73,7 @@ final readonly class AssertionDecrypter
         $type = Xml::optionalAttribute($data, 'Type');
 
         if ($type !== null && $type !== self::ELEMENT_TYPE) {
-            throw SignatureRejectedException::algorithmNotAllowed('encrypted data type', $type);
+            throw AlgorithmNotAllowedException::encryptedDataType($type);
         }
 
         $cipher = $this->cipher($data);
@@ -86,7 +89,7 @@ final readonly class AssertionDecrypter
             }
         }
 
-        throw SignatureRejectedException::decryptionFailed();
+        throw DecryptionFailedException::couldNotDecrypt();
     }
 
     private function cipher(DOMElement $data): BlockCipher
@@ -95,7 +98,7 @@ final readonly class AssertionDecrypter
         $cipher = BlockCipher::tryFrom($method->getAttribute('Algorithm'));
 
         if ($cipher === null || !in_array(needle: $cipher, haystack: $this->ciphers, strict: true)) {
-            throw SignatureRejectedException::algorithmNotAllowed('encryption algorithm', $method->getAttribute('Algorithm'));
+            throw AlgorithmNotAllowedException::encryptionAlgorithm($method->getAttribute('Algorithm'));
         }
 
         return $cipher;
@@ -111,7 +114,7 @@ final readonly class AssertionDecrypter
         ];
 
         if (count($keys) !== 1) {
-            throw MessageRejectedException::missingElement('xenc:EncryptedKey', 'saml:EncryptedAssertion');
+            throw UnexpectedElementException::notExactlyOne('xenc:EncryptedKey', 'saml:EncryptedAssertion');
         }
 
         $method = Xml::one(parent: $keys[0], namespace: Xml::XENC, name: 'EncryptionMethod');
@@ -124,7 +127,7 @@ final readonly class AssertionDecrypter
             || ($digest !== null && $digest->getAttribute('Algorithm') !== self::SHA1)
             || ($mgf !== null && $mgf->getAttribute('Algorithm') !== self::MGF1_SHA1)
         ) {
-            throw SignatureRejectedException::algorithmNotAllowed('key transport', $method->getAttribute('Algorithm'));
+            throw AlgorithmNotAllowedException::keyTransport($method->getAttribute('Algorithm'));
         }
 
         return $keys[0];
@@ -158,7 +161,7 @@ final readonly class AssertionDecrypter
         try {
             $root = $this->loader->load('<saml:Plaintext' . self::namespaces($encrypted) . '>' . $plaintext . '</saml:Plaintext>')->documentElement;
         } catch (MessageRejectedException) {
-            throw SignatureRejectedException::decryptionFailed();
+            throw DecryptionFailedException::couldNotDecrypt();
         }
 
         $assertion = null;
@@ -169,13 +172,13 @@ final readonly class AssertionDecrypter
             }
 
             if ($assertion !== null || !Xml::is(node: $node, namespace: Xml::ASSERTION, name: 'Assertion')) {
-                throw SignatureRejectedException::decryptionFailed();
+                throw DecryptionFailedException::couldNotDecrypt();
             }
 
             $assertion = $node;
         }
 
-        return $assertion instanceof DOMElement ? $assertion : throw SignatureRejectedException::decryptionFailed();
+        return $assertion instanceof DOMElement ? $assertion : throw DecryptionFailedException::couldNotDecrypt();
     }
 
     /** The namespace declarations in scope at the encrypted element, saml included. */
@@ -201,7 +204,7 @@ final readonly class AssertionDecrypter
         $decoded = base64_decode((string) preg_replace('/\s+/', '', $value->textContent), true);
 
         if ($decoded === false || $decoded === '') {
-            throw MessageRejectedException::invalidEncoding('xenc:CipherValue');
+            throw InvalidEncodingException::of('xenc:CipherValue');
         }
 
         return $decoded;
