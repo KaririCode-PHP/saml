@@ -9,7 +9,7 @@ use DOMElement;
 use KaririCode\Saml\Core\Instant;
 use KaririCode\Saml\Core\Xml\Xml;
 use KaririCode\Saml\Core\Xml\XmlLoader;
-use KaririCode\Saml\Exception\MessageRejectedException;
+use KaririCode\Saml\Exception\MalformedXmlException;
 use KaririCode\Saml\Exception\SamlCode;
 use KaririCode\Saml\Tests\Support\Rejection;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -20,11 +20,29 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Xml::class)]
 #[CoversClass(XmlLoader::class)]
 #[CoversClass(Instant::class)]
-#[CoversClass(MessageRejectedException::class)]
 final class XmlTest extends TestCase
 {
     private const string MESSAGE = '<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_r">'
         . '<saml:Issuer> https://idp.example </saml:Issuer><!-- c --><samlp:Status/><saml:Issuer>second</saml:Issuer><other xmlns="urn:other"/></samlp:Response>';
+
+    #[Test]
+    public function aMessageNamesAnElementByItsNamespaceNotByThePrefixTheSenderChose(): void
+    {
+        $document = new DOMDocument();
+        $document->loadXML('<p:Response xmlns:p="urn:oasis:names:tc:SAML:2.0:protocol"><a:Issuer xmlns:a="urn:oasis:names:tc:SAML:2.0:assertion"/><Assertion xmlns="urn:oasis:names:tc:SAML:2.0:assertion"/><x:Other xmlns:x="urn:example"/><Plain/></p:Response>');
+        $root = $document->documentElement;
+        self::assertNotNull($root);
+        $names = [];
+
+        foreach ($root->childNodes as $child) {
+            if ($child instanceof DOMElement) {
+                $names[] = Xml::name($child);
+            }
+        }
+
+        self::assertSame(['saml:Issuer', 'saml:Assertion', 'Other', 'Plain'], $names);
+        self::assertSame('samlp:Response', Xml::name($root));
+    }
 
     #[Test]
     public function childrenAreFoundByNamespaceAndName(): void
@@ -180,10 +198,11 @@ final class XmlTest extends TestCase
             self::assertNotSame([], libxml_get_errors(), 'an error of someone else is pending');
             self::assertSame('x', (new XmlLoader(4096))->load('<x/>')->documentElement?->localName);
 
-            $message = Rejection::expect(SamlCode::MalformedXml, static fn(): DOMDocument => (new XmlLoader(4096))->load('<x>'))->getMessage();
+            $refusal = Rejection::expect(SamlCode::MalformedXml, static fn(): DOMDocument => (new XmlLoader(4096))->load('<x>'), MalformedXmlException::class);
             self::assertSame([], libxml_get_errors(), 'the loader clears what it caused');
-            self::assertStringNotContainsString('\n', $message, 'the line break libxml ends its message with is trimmed, not escaped');
-            self::assertMatchesRegularExpression('/\A\[SAML_4802\] The SAML message is not well-formed XML: \S.*\S\.\z/', $message);
+            self::assertSame('[SAML_4802] The SAML message is not well-formed XML.', $refusal->getMessage(), 'what libxml said is data, not text of the message (E-047)');
+            self::assertGreaterThan(0, $refusal->libxmlCode);
+            self::assertSame(1, $refusal->libxmlLine);
         } finally {
             libxml_clear_errors();
             libxml_use_internal_errors($before);

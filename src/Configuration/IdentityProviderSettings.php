@@ -6,7 +6,7 @@ namespace KaririCode\Saml\Configuration;
 
 use KaririCode\Saml\Core\Url;
 use KaririCode\Saml\Enum\Binding;
-use KaririCode\Saml\Exception\SamlConfigurationException;
+use KaririCode\Saml\Exception\InvalidSettingException;
 use KaririCode\Saml\ValueObject\Certificate;
 
 // ── Configuration: IdentityProviderSettings ──────────────────────────
@@ -54,7 +54,7 @@ final readonly class IdentityProviderSettings
         public bool $wantAuthnRequestsSigned = false,
     ) {
         if (preg_match('/\A[^\x00-\x20\x7F]{1,1024}\z/u', $entityId) !== 1) {
-            throw SamlConfigurationException::invalidSetting('entityId', 'must hold 1 to 1024 characters, without spaces or control characters');
+            throw InvalidSettingException::malformedEntityId();
         }
 
         Url::absolute($singleSignOnServiceUrl, 'singleSignOnServiceUrl');
@@ -66,7 +66,7 @@ final readonly class IdentityProviderSettings
         }
 
         if ($signingCertificates === [] || !array_is_list($signingCertificates) || array_filter($signingCertificates, static fn(mixed $certificate): bool => !$certificate instanceof Certificate) !== []) {
-            throw SamlConfigurationException::invalidSetting('signingCertificates', 'must be a non-empty list of Certificate');
+            throw InvalidSettingException::noSigningCertificates();
         }
     }
 

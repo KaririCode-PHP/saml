@@ -1,6 +1,6 @@
 # ADR-006 — Exceptions and the SAML Code Block
 
-**Status:** Accepted
+**Status:** Accepted; the block, the families and the codes stay; the classes and their named constructors amended by ADR-007 (one final class per failure, 2.0.0)
 **Date:** 2026-12-17
 
 ## Context

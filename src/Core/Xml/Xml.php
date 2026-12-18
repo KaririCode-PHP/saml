@@ -7,7 +7,8 @@ namespace KaririCode\Saml\Core\Xml;
 use DOMDocument;
 use DOMElement;
 use DOMNode;
-use KaririCode\Saml\Exception\MessageRejectedException;
+use KaririCode\Saml\Exception\MissingAttributeException;
+use KaririCode\Saml\Exception\UnexpectedElementException;
 
 // ── Core: Xml ────────────────────────────────────────────────────────
 // The namespaces of SAML and strict accessors for its elements.
@@ -50,6 +51,16 @@ final readonly class Xml
     public const string BEARER = 'urn:oasis:names:tc:SAML:2.0:cm:bearer';
     public const string ENTITY_FORMAT = 'urn:oasis:names:tc:SAML:2.0:nameid-format:entity';
 
+    /** The prefixes SAML and XML Signature documents use for their namespaces. */
+    private const array PREFIXES = [
+        self::PROTOCOL => 'samlp',
+        self::ASSERTION => 'saml',
+        self::METADATA => 'md',
+        self::DSIG => 'ds',
+        self::XENC => 'xenc',
+        self::XENC11 => 'xenc11',
+    ];
+
     /** @return list<DOMElement> the element children of $parent in $namespace named $name */
     public static function all(DOMElement $parent, string $namespace, string $name): array
     {
@@ -70,7 +81,7 @@ final readonly class Xml
         $found = self::all(parent: $parent, namespace: $namespace, name: $name);
 
         if (count($found) > 1) {
-            throw MessageRejectedException::missingElement($name, self::name($parent));
+            throw UnexpectedElementException::notExactlyOne($name, self::name($parent));
         }
 
         return $found[0] ?? null;
@@ -79,7 +90,7 @@ final readonly class Xml
     /** The only such child; none or two of them are a malformed message. */
     public static function one(DOMElement $parent, string $namespace, string $name): DOMElement
     {
-        return self::optional(parent: $parent, namespace: $namespace, name: $name) ?? throw MessageRejectedException::missingElement($name, self::name($parent));
+        return self::optional(parent: $parent, namespace: $namespace, name: $name) ?? throw UnexpectedElementException::notExactlyOne($name, self::name($parent));
     }
 
     /** The first element child, or null. */
@@ -105,7 +116,7 @@ final readonly class Xml
     {
         foreach ($element->childNodes as $child) {
             if ($child instanceof DOMElement) {
-                throw MessageRejectedException::unexpectedElement('text', self::name($child));
+                throw UnexpectedElementException::textExpected(self::name($element), self::name($child));
             }
         }
 
@@ -118,7 +129,7 @@ final readonly class Xml
         $value = $element->getAttribute($name);
 
         if ($value === '') {
-            throw MessageRejectedException::missingAttribute($name, self::name($element));
+            throw MissingAttributeException::on($name, self::name($element));
         }
 
         return $value;
@@ -152,9 +163,18 @@ final readonly class Xml
         return $child;
     }
 
-    /** The qualified name to show in a message. */
+    /**
+     * The name to show in a message: the prefix SAML documents give its
+     * namespace and its local name, whatever prefix the message chose, so a
+     * message never repeats what the sender wrote (E-047); an element of
+     * another namespace is named by its local name.
+     */
     public static function name(DOMElement $element): string
     {
-        return $element->nodeName;
+        $prefix = self::PREFIXES[$element->namespaceURI ?? ''] ?? null;
+        $colon = strpos($element->nodeName, ':');
+        $local = $colon === false ? $element->nodeName : substr($element->nodeName, $colon + 1);
+
+        return $prefix === null ? $local : $prefix . ':' . $local;
     }
 }

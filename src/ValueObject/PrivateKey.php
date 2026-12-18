@@ -7,7 +7,8 @@ namespace KaririCode\Saml\ValueObject;
 use KaririCode\Saml\Core\KeyFacts;
 use KaririCode\Saml\Core\Xml\EcdsaSignature;
 use KaririCode\Saml\Enum\SignatureAlgorithm;
-use KaririCode\Saml\Exception\SamlConfigurationException;
+use KaririCode\Saml\Exception\InvalidPrivateKeyException;
+use KaririCode\Saml\Exception\InvalidSettingException;
 use OpenSSLAsymmetricKey;
 use SensitiveParameter;
 
@@ -49,7 +50,7 @@ final readonly class PrivateKey
 
     private function __construct(OpenSSLAsymmetricKey $key)
     {
-        $facts = KeyFacts::of($key) ?? throw SamlConfigurationException::invalidPrivateKey('it must be RSA of at least 2048 bits or ECDSA on P-256, P-384 or P-521');
+        $facts = KeyFacts::of($key) ?? throw InvalidPrivateKeyException::weakKey();
         [$this->keyType, $this->ecSize, $this->publicPem] = $facts;
         $this->key = $key;
     }
@@ -59,7 +60,7 @@ final readonly class PrivateKey
         $key = openssl_pkey_get_private($pem, $passphrase);
 
         if ($key === false) {
-            throw SamlConfigurationException::invalidPrivateKey('it is not a PEM private key, or the passphrase is wrong');
+            throw InvalidPrivateKeyException::notPem();
         }
 
         return new self($key);
@@ -78,13 +79,13 @@ final readonly class PrivateKey
     public function sign(string $data, SignatureAlgorithm $algorithm): string
     {
         if (!$this->supports($algorithm)) {
-            throw SamlConfigurationException::invalidSetting('signatureAlgorithm', 'must match the type of the private key');
+            throw InvalidSettingException::algorithmOfAnotherKey();
         }
 
         $signature = '';
 
         if (!openssl_sign($data, $signature, $this->key, $algorithm->hash())) {
-            throw SamlConfigurationException::invalidPrivateKey('OpenSSL could not sign with it'); // @codeCoverageIgnore
+            throw InvalidPrivateKeyException::cannotSign(); // @codeCoverageIgnore
         }
 
         return $algorithm->isEcdsa() ? EcdsaSignature::fromDer(self::text($signature), $this->ecSize) : self::text($signature);

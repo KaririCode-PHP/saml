@@ -4,7 +4,8 @@
 
 | Version | Supported |
 |---|---|
-| 1.x | yes |
+| 2.x | yes |
+| 1.x | no |
 
 ## Reporting a vulnerability
 
@@ -72,7 +73,7 @@ is summarized here; the authoritative wording is in
 | V11.2.5 failures do not enable padding oracles | 3 | one exception and message for every decryption failure | — | `AssertionDecrypterTest::everyFailureAfterTheAlgorithmCheckLooksTheSame` |
 | V11.4.1 only approved hash functions for signatures | 1 | SHA-256 and SHA-512 | — | `SignatureVerifierTest` |
 | V11.6.1 approved algorithms for signatures | 2 | RSA PKCS #1 v1.5 signatures and ECDSA on P-256, P-384, P-521 | — | `KeyMaterialTest` |
-| V16.5.1 a generic message on security-sensitive errors | 2 | the codes say which rule failed; messages quote values escaped | show the user a generic page; log the exception | `ExceptionTest` |
+| V16.5.1 a generic message on security-sensitive errors | 2 | the codes say which rule failed; messages repeat no URL, entity ID, ID or value of the message, which are typed data on the exception (ADR-007) | show the user a generic page; log the exception | `NamedConstructorsTest`, `ExceptionShapeTest` |
 
 **Known deviation — V11.2.3 (level 2): 128 bits of security.** RSA reaches
 128 bits at 3072 bits; the package accepts RSA keys from 2048 bits (112
@@ -94,5 +95,5 @@ ECDSA keys.
   artifact.
 - CI installs kcode with a verified checksum, pins every action by its full
   commit SHA, and runs the dependency review on pull requests.
-- Release tags are created and signed by the maintainer (Specification 4.6
+- Release tags are created and signed by the maintainer (Specification 4.8
   §32.2).

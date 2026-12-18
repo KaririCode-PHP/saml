@@ -6,7 +6,7 @@ namespace KaririCode\Saml\Configuration;
 
 use KaririCode\Saml\Core\Url;
 use KaririCode\Saml\Enum\SignatureAlgorithm;
-use KaririCode\Saml\Exception\SamlConfigurationException;
+use KaririCode\Saml\Exception\InvalidSettingException;
 use KaririCode\Saml\ValueObject\Credential;
 
 // ── Configuration: ServiceProviderSettings ───────────────────────────
@@ -57,7 +57,7 @@ final readonly class ServiceProviderSettings
         public SecurityPolicy $security = new SecurityPolicy(),
     ) {
         if (preg_match('/\A[^\x00-\x20\x7F]{1,1024}\z/u', $entityId) !== 1) {
-            throw SamlConfigurationException::invalidSetting('entityId', 'must hold 1 to 1024 characters, without spaces or control characters');
+            throw InvalidSettingException::malformedEntityId();
         }
 
         Url::absolute($assertionConsumerServiceUrl, 'assertionConsumerServiceUrl');
@@ -72,19 +72,19 @@ final readonly class ServiceProviderSettings
     private function checkCredentials(): void
     {
         if (($this->signAuthnRequests || $this->singleLogoutServiceUrl !== null) && $this->signingCredential === null) {
-            throw SamlConfigurationException::invalidSetting('signingCredential', 'is required to sign requests and logout messages');
+            throw InvalidSettingException::signingCredentialRequired();
         }
 
         if ($this->signingCredential !== null && !$this->signingCredential->privateKey->supports($this->requestSignatureAlgorithm)) {
-            throw SamlConfigurationException::invalidSetting('requestSignatureAlgorithm', 'must match the type of the signing key');
+            throw InvalidSettingException::requestAlgorithmOfAnotherKey();
         }
 
         if (!array_is_list($this->decryptionCredentials) || array_filter($this->decryptionCredentials, static fn(mixed $credential): bool => !$credential instanceof Credential) !== []) {
-            throw SamlConfigurationException::invalidSetting('decryptionCredentials', 'must be a list of Credential');
+            throw InvalidSettingException::decryptionCredentialsNotCredentials();
         }
 
         if ($this->security->wantAssertionsEncrypted && $this->decryptionCredentials === []) {
-            throw SamlConfigurationException::invalidSetting('decryptionCredentials', 'must hold at least one credential when assertions must be encrypted');
+            throw InvalidSettingException::noDecryptionCredential();
         }
     }
 }

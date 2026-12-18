@@ -20,9 +20,9 @@ use KaririCode\Saml\Core\ServiceProvider;
 use KaririCode\Saml\Core\Xml\Xml;
 use KaririCode\Saml\Enum\BlockCipher;
 use KaririCode\Saml\Exception\LoginRejectedException;
-use KaririCode\Saml\Exception\MessageRejectedException;
 use KaririCode\Saml\Exception\SamlCode;
-use KaririCode\Saml\Exception\SignatureRejectedException;
+use KaririCode\Saml\Exception\StatusNotSuccessException;
+use KaririCode\Saml\Exception\UnexpectedElementException;
 use KaririCode\Saml\Tests\Fixture\Keys;
 use KaririCode\Saml\Tests\Support\Dom;
 use KaririCode\Saml\Tests\Support\FixedClock;
@@ -46,9 +46,6 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(AssertionReader::class)]
 #[CoversClass(AssertionFacts::class)]
 #[CoversClass(MessageReader::class)]
-#[CoversClass(LoginRejectedException::class)]
-#[CoversClass(MessageRejectedException::class)]
-#[CoversClass(SignatureRejectedException::class)]
 #[CoversClass(Login::class)]
 #[CoversClass(NameId::class)]
 #[CoversClass(Attribute::class)]
@@ -144,6 +141,66 @@ final class LoginResponseTest extends TestCase
     }
 
     /**
+     * The refusals whose code several rules share, with the rule each one
+     * names (ADR-007).
+     *
+     * @return iterable<string, array{string, SamlCode, Closure(DateTimeImmutable): string, 3?: SecurityPolicy}>
+     */
+    public static function rules(): iterable
+    {
+        $messages = [
+            'not a response' => '[SAML_4805] The SAML message must be "samlp:Response", and it is another element.',
+            'an IssueInstant in local time' => '[SAML_4811] "IssueInstant" is not a dateTime in UTC.',
+            'an IssueInstant that is no date' => '[SAML_4811] "IssueInstant" names a date that does not exist.',
+            'another destination' => '[SAML_4852] The message was sent to another destination than the endpoint it arrived at.',
+            'a signed response without destination' => '[SAML_4852] A signed message must name its Destination (SAML bindings §3.5.5.2).',
+            'another issuer of the response' => '[SAML_4851] The issuer is not the identity provider.',
+            'an issuer of another format' => '[SAML_4851] The issuer must be of the entity format.',
+            'an issuer holding an element' => '[SAML_4805] "saml:Issuer" must hold text, and it holds an element.',
+            'no status' => '[SAML_4805] "samlp:Response" must contain exactly one "Status".',
+            'an answer to another request' => '[SAML_4853] The message answers another request than the pending one.',
+            'an answer to no request' => '[SAML_4853] The message answers no request, and a request is pending.',
+            'an encrypted identifier' => '[SAML_4863] The assertion names no subject: "saml:EncryptedID" is not read, only "saml:NameID".',
+            'a base identifier' => '[SAML_4863] The assertion names no subject: "saml:BaseID" is not read, only "saml:NameID".',
+            'no name identifier' => '[SAML_4863] The assertion names no subject: saml:Subject holds no saml:NameID.',
+            'an empty name identifier' => '[SAML_4863] The assertion names no subject: saml:NameID is empty.',
+            'no subject confirmation' => '[SAML_4859] No bearer subject confirmation holds: the subject has no bearer confirmation.',
+            'a holder-of-key confirmation only' => '[SAML_4859] No bearer subject confirmation holds: the subject has no bearer confirmation.',
+            'a bearer confirmation without data' => '[SAML_4859] No bearer subject confirmation holds: the bearer confirmation has no data.',
+            'a bearer confirmation for another recipient' => '[SAML_4859] No bearer subject confirmation holds: its Recipient is not this assertion consumer service.',
+            'a bearer confirmation without end' => '[SAML_4859] No bearer subject confirmation holds: it carries no NotOnOrAfter.',
+            'a bearer confirmation with a start' => '[SAML_4859] No bearer subject confirmation holds: it carries NotBefore, which a bearer confirmation must not.',
+            'an expired bearer confirmation' => '[SAML_4859] No bearer subject confirmation holds: it expired.',
+            'a bearer confirmation for another request' => '[SAML_4859] No bearer subject confirmation holds: it answers another request.',
+            'a bearer confirmation for no request' => '[SAML_4859] No bearer subject confirmation holds: it answers another request.',
+            'no audience restriction' => '[SAML_4858] The assertion names no audience; it must be addressed to this service provider.',
+            'another audience' => '[SAML_4858] The assertion is not addressed to this service provider.',
+            'expired conditions' => '[SAML_4857] "saml:Conditions" is no longer valid.',
+            'an ended session' => '[SAML_4857] "saml:AuthnStatement" is no longer valid.',
+        ];
+        $refusals = iterator_to_array(self::refusals());
+
+        foreach ($messages as $case => $message) {
+            yield $case => [$message, ...$refusals[$case]];
+        }
+    }
+
+    /**
+     * @param Closure(DateTimeImmutable): string $response
+     */
+    #[Test]
+    #[DataProvider('rules')]
+    public function theRefusalNamesItsRule(string $message, SamlCode $code, Closure $response, SecurityPolicy $policy = new SecurityPolicy()): void
+    {
+        $clock = new FixedClock();
+        $provider = self::provider($clock, $policy);
+
+        $refusal = Rejection::expect($code, static fn(): Login => $provider->acceptLogin($response($clock->now()), null, new PendingRequest(Idp::REQUEST, $clock->now())));
+
+        self::assertSame($message, $refusal->getMessage());
+    }
+
+    /**
      * @return iterable<string, array{Closure(DateTimeImmutable): string, 1?: SecurityPolicy}>
      */
     public static function acceptances(): iterable
@@ -189,11 +246,12 @@ final class LoginResponseTest extends TestCase
         $clock = new FixedClock();
         $response = Idp::response($clock->now(), response: Dom::content('Status', '<samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Responder"><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:AuthnFailed"/></samlp:StatusCode><samlp:StatusMessage>Wrong password</samlp:StatusMessage>'));
 
-        $exception = Rejection::expect(SamlCode::StatusNotSuccess, static fn(): Login => self::provider($clock)->acceptLogin($response, null, new PendingRequest(Idp::REQUEST, $clock->now())), LoginRejectedException::class);
+        $exception = Rejection::expect(SamlCode::StatusNotSuccess, static fn(): Login => self::provider($clock)->acceptLogin($response, null, new PendingRequest(Idp::REQUEST, $clock->now())), StatusNotSuccessException::class);
 
+        self::assertInstanceOf(LoginRejectedException::class, $exception);
         self::assertSame(['urn:oasis:names:tc:SAML:2.0:status:Responder', 'urn:oasis:names:tc:SAML:2.0:status:AuthnFailed'], $exception->statusCodes);
-        self::assertStringContainsString('"Wrong password"', $exception->getMessage());
-        self::assertStringContainsString('"urn:oasis:names:tc:SAML:2.0:status:Responder" / "urn:oasis:names:tc:SAML:2.0:status:AuthnFailed"', $exception->getMessage());
+        self::assertSame('Wrong password', $exception->statusMessage);
+        self::assertSame('[SAML_4850] The identity provider answered with a status other than Success.', $exception->getMessage(), 'what the identity provider wrote is data, not text of the message (E-047)');
     }
 
     #[Test]
@@ -320,7 +378,9 @@ final class LoginResponseTest extends TestCase
         $logout = base64_encode(Idp::logoutResponse($clock->now(), Idp::REQUEST));
 
         $exception = Rejection::expect(SamlCode::UnexpectedElement, static fn(): Login => self::provider($clock)->acceptLogin($logout, null, new PendingRequest(Idp::REQUEST, $clock->now())));
-        self::assertSame('[SAML_4805] Expected "samlp:Response", found "samlp:LogoutResponse".', $exception->getMessage());
+        self::assertSame('[SAML_4805] The SAML message must be "samlp:Response", and it is another element.', $exception->getMessage());
+        self::assertInstanceOf(UnexpectedElementException::class, $exception);
+        self::assertSame('samlp:LogoutResponse', $exception->found);
     }
 
     private static function provider(FixedClock $clock, SecurityPolicy $policy = new SecurityPolicy()): ServiceProvider

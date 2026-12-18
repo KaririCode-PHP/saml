@@ -7,7 +7,7 @@ namespace KaririCode\Saml\Configuration;
 use KaririCode\Saml\Enum\BlockCipher;
 use KaririCode\Saml\Enum\DigestAlgorithm;
 use KaririCode\Saml\Enum\SignatureAlgorithm;
-use KaririCode\Saml\Exception\SamlConfigurationException;
+use KaririCode\Saml\Exception\InvalidSettingException;
 
 // ── Configuration: SecurityPolicy ────────────────────────────────────
 // What the service provider accepts from the identity provider.
@@ -61,11 +61,11 @@ final readonly class SecurityPolicy
         self::listOf(values: $blockCiphers, type: BlockCipher::class, setting: 'blockCiphers');
 
         if ($clockSkew < 0 || $clockSkew > 300) {
-            throw SamlConfigurationException::invalidSetting('clockSkew', 'must be between 0 and 300 seconds');
+            throw InvalidSettingException::clockSkewOutOfRange();
         }
 
         if ($maxMessageBytes < 4096 || $maxMessageBytes > 10485760) {
-            throw SamlConfigurationException::invalidSetting('maxMessageBytes', 'must be between 4096 and 10485760');
+            throw InvalidSettingException::maxMessageBytesOutOfRange();
         }
     }
 
@@ -76,7 +76,7 @@ final readonly class SecurityPolicy
     private static function listOf(array $values, string $type, string $setting): void
     {
         if ($values === [] || !array_is_list($values) || array_filter($values, static fn(mixed $value): bool => !$value instanceof $type) !== []) {
-            throw SamlConfigurationException::invalidSetting($setting, 'must be a non-empty list of ' . substr((string) strrchr($type, '\\'), 1) . ' cases');
+            throw InvalidSettingException::notAListOf($setting, substr((string) strrchr($type, '\\'), 1));
         }
     }
 }

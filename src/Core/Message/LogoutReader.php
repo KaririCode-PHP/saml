@@ -10,8 +10,10 @@ use KaririCode\Saml\Configuration\IdentityProviderSettings;
 use KaririCode\Saml\Configuration\ServiceProviderSettings;
 use KaririCode\Saml\Core\Instant;
 use KaririCode\Saml\Core\Xml\Xml;
-use KaririCode\Saml\Exception\LoginRejectedException;
-use KaririCode\Saml\Exception\MessageRejectedException;
+use KaririCode\Saml\Exception\ExpiredException;
+use KaririCode\Saml\Exception\InResponseToMismatchException;
+use KaririCode\Saml\Exception\MissingSubjectException;
+use KaririCode\Saml\Exception\UnexpectedElementException;
 use KaririCode\Saml\ValueObject\LogoutRequestReceived;
 use KaririCode\Saml\ValueObject\NameId;
 use KaririCode\Saml\ValueObject\PendingRequest;
@@ -58,7 +60,7 @@ final readonly class LogoutReader
         $found = Xml::optionalAttribute($response, 'InResponseTo');
 
         if ($found !== $pending->id) {
-            throw LoginRejectedException::inResponseTo($pending->id, $found);
+            throw $found === null ? InResponseToMismatchException::answersNoRequest($pending->id) : InResponseToMismatchException::answersAnotherRequest($pending->id, $found);
         }
 
         MessageReader::status($response);
@@ -71,10 +73,10 @@ final readonly class LogoutReader
         $skew = $this->sp->security->clockSkew;
 
         if ($notOnOrAfter !== null && $this->clock->now()->modify("-{$skew} seconds") >= Instant::parse($notOnOrAfter, 'NotOnOrAfter')) {
-            throw LoginRejectedException::expired('samlp:LogoutRequest');
+            throw ExpiredException::element('samlp:LogoutRequest');
         }
 
-        $element = Xml::optional(parent: $request, namespace: Xml::ASSERTION, name: 'NameID') ?? throw LoginRejectedException::missingSubject('the logout request names no saml:NameID');
+        $element = Xml::optional(parent: $request, namespace: Xml::ASSERTION, name: 'NameID') ?? throw MissingSubjectException::logoutWithoutNameId();
 
         return new LogoutRequestReceived(
             id: Xml::attribute($request, 'ID'),
@@ -94,7 +96,7 @@ final readonly class LogoutReader
         $message = $document->documentElement;
 
         if ($message === null || !Xml::is(node: $message, namespace: Xml::PROTOCOL, name: $name)) {
-            throw MessageRejectedException::unexpectedElement('samlp:' . $name, $message === null ? '' : Xml::name($message));
+            throw UnexpectedElementException::notTheMessage('samlp:' . $name, $message === null ? '' : Xml::name($message));
         }
 
         MessageReader::header($message);

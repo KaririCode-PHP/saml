@@ -1,6 +1,6 @@
 # KaririCode\Saml — Documentation
 
-Where each decision about `kariricode/saml` 1.0.0 is written down, and how to verify it. The package follows KaririCode Specification 4.6.0, ARFA 1.3 level 1 and ASVS 5.0 level 2, and builds on the PHP extensions and kariricode/exception.
+Where each decision about `kariricode/saml` 2.0.0 is written down, and how to verify it. The package follows KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 2, and builds on the PHP extensions and kariricode/exception.
 
 ## Architecture
 
@@ -18,7 +18,7 @@ Where each decision about `kariricode/saml` 1.0.0 is written down, and how to ve
        │          authentication statement, attributes
        └─ ReplayCache ─▶ Login
    logout(), acceptLogoutRequest(), acceptLogoutResponse(), logoutResponse()  ADR-005
-   errors → SamlException: four exceptions, [SAML_48xx]                     ADR-006
+   errors → SamlException: one final class per code, [SAML_48xx]       ADR-006, ADR-007
 ```
 
 ## Documents
@@ -31,7 +31,9 @@ Where each decision about `kariricode/saml` 1.0.0 is written down, and how to ve
 | [ADR-004](adr/ADR-004-the-web-browser-sso-profile-and-replay.md) | The rules of the Web Browser SSO profile, in order, and replay |
 | [ADR-005](adr/ADR-005-bindings-and-single-logout.md) | How HTTP-Redirect and HTTP-POST are read and written, and how logout runs |
 | [ADR-006](adr/ADR-006-exceptions-and-the-saml-code-block.md) | Which family each exception belongs to, and how the SAML block is laid out |
+| [ADR-007](adr/ADR-007-one-class-per-failure.md) | Why each code has its own final class, each rule its named constructor, and no message repeats what the message gave |
 | [SPEC-001](spec/SPEC-001-saml.md) | Normative behaviour: the types, reading, signatures, encryption, login, logout, metadata and the known limits |
+| [QD-V480](quality/QD-V480-COMPLIANCE.md) | Specification 4.8.1 gate evidence, with its status |
 | [QD-V460](quality/QD-V460-COMPLIANCE.md) | Specification 4.6.0 gate evidence, with its status |
 | [SECURITY](../SECURITY.md) | How to report a vulnerability; the threat model and the ASVS map |
 
@@ -58,12 +60,12 @@ kariricode-saml/
 │   ├── Configuration/       ServiceProviderSettings, IdentityProviderSettings, SecurityPolicy
 │   ├── Contract/            ReplayCache
 │   ├── Enum/                Binding, SignatureAlgorithm, DigestAlgorithm, BlockCipher, KeyTransport
-│   ├── Exception/           SamlCode, SamlException and four exceptions
+│   ├── Exception/           SamlCode, SamlException, four block interfaces, one final class per code
 │   ├── Provider/            SamlServiceProvider
 │   └── ValueObject/         Login, NameId, Attribute, PendingRequest, OutboundMessage, keys
 ├── tests/
 │   ├── Unit/                each part, the attacks, the interoperability fixtures
-│   ├── Conformance/         Specification 4.6.0 rules over src/, §30 and §31, the code block registry
+│   ├── Conformance/         Specification 4.8.1 rules over src/, §8.4, §19.8, §30 and §31, the code block registry
 │   ├── Documentation/       the prelude and the demo identity provider of the README's examples
 │   ├── Fixture/             keys made at run time; signxml-signed responses and their certificates
 │   └── Support/             the identity provider of the tests
@@ -75,6 +77,6 @@ kariricode-saml/
 ```bash
 composer check                      # every gate, in CI order
 kcode test --testsuite=unit         # the behaviour, rule by rule of SPEC-001
-kcode test --testsuite=conformance  # Specification 4.6.0 over src/, §30, §31 and the registry
+kcode test --testsuite=conformance  # Specification 4.8.1 over src/, §8.4, §19.8, §30, §31 and the registry
 kcode docs:examples:run             # the PHP examples of the README
 ```

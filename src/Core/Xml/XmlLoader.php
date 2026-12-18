@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace KaririCode\Saml\Core\Xml;
 
 use DOMDocument;
-use KaririCode\Saml\Exception\MessageRejectedException;
+use KaririCode\Saml\Exception\DocumentTypeDeclarationException;
+use KaririCode\Saml\Exception\EmptyMessageException;
+use KaririCode\Saml\Exception\MalformedXmlException;
+use KaririCode\Saml\Exception\MessageTooLargeException;
+use KaririCode\Saml\Exception\UnexpectedEncodingException;
 
 // ── Core: XmlLoader ──────────────────────────────────────────────────
 // Parses a SAML message with the most restrictive libxml settings.
@@ -55,13 +59,13 @@ final readonly class XmlLoader
         }
 
         if (!$loaded || $error !== false) {
-            throw MessageRejectedException::malformed($error === false ? 'libxml refused it' : trim($error->message));
+            throw MalformedXmlException::notWellFormed($error === false ? null : $error->code, $error === false ? null : $error->line);
         }
 
         // The screen refuses the declaration first; this holds if it ever
         // reaches the parser.
         if ($document->doctype !== null) {
-            throw MessageRejectedException::documentType(); // @codeCoverageIgnore
+            throw DocumentTypeDeclarationException::declared(); // @codeCoverageIgnore
         }
 
         return $document;
@@ -70,23 +74,23 @@ final readonly class XmlLoader
     private function screen(string $xml): void
     {
         if ($xml === '') {
-            throw MessageRejectedException::empty();
+            throw EmptyMessageException::noContent();
         }
 
         if (strlen($xml) > $this->maxBytes) {
-            throw MessageRejectedException::tooLarge($this->maxBytes);
+            throw MessageTooLargeException::beyond($this->maxBytes);
         }
 
         if (!str_starts_with(ltrim($xml, " \t\r\n"), '<') || str_contains($xml, "\0") || preg_match('//u', $xml) !== 1) {
-            throw MessageRejectedException::encoding();
+            throw UnexpectedEncodingException::notUtf8Markup();
         }
 
         if (preg_match('/\A\s*<\?xml[^>]*\bencoding\s*=\s*["\'](?!utf-8["\'])/i', $xml) === 1) {
-            throw MessageRejectedException::encoding();
+            throw UnexpectedEncodingException::otherEncodingDeclared();
         }
 
         if (stripos($xml, '<!DOCTYPE') !== false || stripos($xml, '<!ENTITY') !== false) {
-            throw MessageRejectedException::documentType();
+            throw DocumentTypeDeclarationException::declared();
         }
     }
 }

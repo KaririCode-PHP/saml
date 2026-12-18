@@ -6,7 +6,7 @@ namespace KaririCode\Saml\Core;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use KaririCode\Saml\Exception\MessageRejectedException;
+use KaririCode\Saml\Exception\InvalidTimestampException;
 
 // ── Core: Instant ────────────────────────────────────────────────────
 // Reads and writes SAML time values, which are UTC xs:dateTime.
@@ -39,14 +39,14 @@ final readonly class Instant
     public static function parse(string $value, string $attribute): DateTimeImmutable
     {
         if (preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z\z/', $value) !== 1) {
-            throw MessageRejectedException::invalidTimestamp($attribute, $value);
+            throw InvalidTimestampException::notUtcDateTime($attribute, $value);
         }
 
         $seconds = substr($value, 0, 19);
         $instant = DateTimeImmutable::createFromFormat(format: '!' . self::FORMAT, datetime: $seconds, timezone: new DateTimeZone('UTC'));
 
         if ($instant === false || $instant->format(self::FORMAT) !== $seconds) {
-            throw MessageRejectedException::invalidTimestamp($attribute, $value);
+            throw InvalidTimestampException::noSuchDate($attribute, $value);
         }
 
         return $instant;

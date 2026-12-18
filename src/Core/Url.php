@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Saml\Core;
 
-use KaririCode\Saml\Exception\SamlConfigurationException;
+use KaririCode\Saml\Exception\InvalidSettingException;
 
 // ── Core: Url ────────────────────────────────────────────────────────
 // Checks that a configured endpoint is an absolute HTTP(S) URL.
@@ -37,7 +37,7 @@ final readonly class Url
         $host = parse_url($url, PHP_URL_HOST);
 
         if (!in_array(needle: $scheme, haystack: ['https', 'http'], strict: true) || !is_string($host) || $host === '' || preg_match('/[\s"<>]/', $url) === 1) {
-            throw SamlConfigurationException::invalidSetting($setting, 'must be an absolute http or https URL');
+            throw InvalidSettingException::notAbsoluteUrl($setting);
         }
 
         return $url;

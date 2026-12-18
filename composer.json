@@ -65,11 +65,11 @@
                 "version": "5.0",
                 "level": 2
             },
-            "spec": "4.6.0",
+            "spec": "4.8.1",
             "error-code-range": "SAML 4800–4899"
         },
         "branch-alias": {
-            "dev-main": "1.x-dev"
+            "dev-main": "2.x-dev"
         }
     },
     "scripts": {

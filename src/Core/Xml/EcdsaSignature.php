@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Saml\Core\Xml;
 
-use KaririCode\Saml\Exception\SignatureRejectedException;
+use KaririCode\Saml\Exception\MalformedSignatureException;
 
 // ── Core: EcdsaSignature ─────────────────────────────────────────────
 // Converts ECDSA signatures between XML Signature and DER forms.
@@ -38,7 +38,7 @@ final readonly class EcdsaSignature
         $length = strlen($raw);
 
         if ($length === 0 || $length % 2 !== 0 || $length > 132) {
-            throw SignatureRejectedException::malformed('the ECDSA signature value has the wrong length');
+            throw MalformedSignatureException::ecdsaLength();
         }
 
         $half = intdiv($length, 2);
@@ -101,7 +101,7 @@ final readonly class EcdsaSignature
     private static function expect(string $der, int &$offset, string $tag): void
     {
         if (($der[$offset] ?? '') !== $tag) {
-            throw SignatureRejectedException::malformed('the ECDSA signature is not DER');
+            throw MalformedSignatureException::ecdsaNotDer();
         }
 
         ++$offset;

@@ -13,6 +13,7 @@ use KaririCode\Saml\Core\Xml\Xml;
 use KaririCode\Saml\Core\Xml\XmlSigner;
 use KaririCode\Saml\Enum\DigestAlgorithm;
 use KaririCode\Saml\Enum\SignatureAlgorithm;
+use KaririCode\Saml\Exception\AlgorithmNotAllowedException;
 use KaririCode\Saml\Exception\SamlCode;
 use KaririCode\Saml\Exception\SignatureRejectedException;
 use KaririCode\Saml\Tests\Fixture\Keys;
@@ -28,7 +29,6 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(SignatureVerifier::class)]
 #[CoversClass(XmlSigner::class)]
 #[CoversClass(EcdsaSignature::class)]
-#[CoversClass(SignatureRejectedException::class)]
 final class SignatureVerifierTest extends TestCase
 {
     private const string ASSERTION = '<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" xmlns:xs="http://www.w3.org/2001/XMLSchema"'
@@ -230,8 +230,11 @@ final class SignatureVerifierTest extends TestCase
         $noSha512 = new SignatureVerifier([SignatureAlgorithm::RsaSha512], [DigestAlgorithm::Sha256]);
 
         self::assertTrue(self::verifier()->verify($element, [Idp::certificate()]));
-        self::assertStringContainsString(SignatureAlgorithm::RsaSha512->value, Rejection::expect(SamlCode::AlgorithmNotAllowed, static fn(): bool => $narrow->verify($element, [Idp::certificate()]))->getMessage());
-        self::assertStringContainsString(DigestAlgorithm::Sha512->value, Rejection::expect(SamlCode::AlgorithmNotAllowed, static fn(): bool => $noSha512->verify($element, [Idp::certificate()]))->getMessage());
+        $signature = Rejection::expect(SamlCode::AlgorithmNotAllowed, static fn(): bool => $narrow->verify($element, [Idp::certificate()]), AlgorithmNotAllowedException::class);
+        $digest = Rejection::expect(SamlCode::AlgorithmNotAllowed, static fn(): bool => $noSha512->verify($element, [Idp::certificate()]), AlgorithmNotAllowedException::class);
+
+        self::assertSame([SignatureAlgorithm::RsaSha512->value, '[SAML_4823] The signature algorithm of the message is not allowed.'], [$signature->algorithm, $signature->getMessage()]);
+        self::assertSame([DigestAlgorithm::Sha512->value, '[SAML_4823] The digest algorithm of the message is not allowed.'], [$digest->algorithm, $digest->getMessage()]);
     }
 
     #[Test]

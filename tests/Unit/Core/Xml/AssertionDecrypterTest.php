@@ -10,6 +10,7 @@ use KaririCode\Saml\Core\Xml\AssertionDecrypter;
 use KaririCode\Saml\Core\Xml\Xml;
 use KaririCode\Saml\Core\Xml\XmlLoader;
 use KaririCode\Saml\Enum\BlockCipher;
+use KaririCode\Saml\Exception\DecryptionFailedException;
 use KaririCode\Saml\Exception\SamlCode;
 use KaririCode\Saml\Exception\SignatureRejectedException;
 use KaririCode\Saml\Tests\Fixture\Keys;
@@ -22,7 +23,6 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(AssertionDecrypter::class)]
-#[CoversClass(SignatureRejectedException::class)]
 final class AssertionDecrypterTest extends TestCase
 {
     private const string ASSERTION = '<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_a1" Version="2.0"><saml:Issuer>https://idp.example/saml</saml:Issuer></saml:Assertion>';
@@ -149,7 +149,8 @@ final class AssertionDecrypterTest extends TestCase
         $encrypted = self::encrypted(\is_string($options['plaintext'] ?? null) ? $options['plaintext'] : self::ASSERTION, $cipher, $options);
 
         $exception = Rejection::expect(SamlCode::DecryptionFailed, static fn(): array => $decrypter->decrypt($encrypted), SignatureRejectedException::class);
-        self::assertSame(SignatureRejectedException::decryptionFailed()->getMessage(), $exception->getMessage());
+        self::assertSame(DecryptionFailedException::couldNotDecrypt()->getMessage(), $exception->getMessage());
+        self::assertInstanceOf(DecryptionFailedException::class, $exception);
     }
 
     #[Test]

@@ -19,8 +19,8 @@ use KaririCode\Saml\Core\Xml\SignatureVerifier;
 use KaririCode\Saml\Core\Xml\XmlLoader;
 use KaririCode\Saml\Core\Xml\XmlSigner;
 use KaririCode\Saml\Enum\Binding;
-use KaririCode\Saml\Exception\MessageRejectedException;
-use KaririCode\Saml\Exception\SamlConfigurationException;
+use KaririCode\Saml\Exception\BindingParameterException;
+use KaririCode\Saml\Exception\InvalidSettingException;
 use KaririCode\Saml\ValueObject\Credential;
 use KaririCode\Saml\ValueObject\Login;
 use KaririCode\Saml\ValueObject\LogoutRequestReceived;
@@ -133,7 +133,7 @@ final readonly class ServiceProvider
     public function acceptLogin(string $samlResponse, ?string $relayState = null, ?PendingRequest $pending = null): Login
     {
         if ($pending !== null && $relayState !== $pending->relayState) {
-            throw MessageRejectedException::bindingParameter('RelayState', 'does not match the pending request');
+            throw BindingParameterException::relayStateMismatch();
         }
 
         return $this->responses->read(document: $this->post->decode($samlResponse), pending: $pending, relayState: $relayState);
@@ -142,7 +142,7 @@ final readonly class ServiceProvider
     /** A LogoutRequest for the subject of a login, over HTTP-Redirect; keep its pending request. */
     public function logout(NameId $nameId, ?string $sessionIndex = null, ?string $relayState = null): OutboundMessage
     {
-        $url = $this->idp->singleLogoutServiceUrl ?? throw SamlConfigurationException::invalidSetting('singleLogoutServiceUrl', 'of the identity provider is required for logout');
+        $url = $this->idp->singleLogoutServiceUrl ?? throw InvalidSettingException::idpLogoutUrlRequired();
         $this->requireLogout();
         $pending = new PendingRequest(id: Ids::generate(), issuedAt: $this->clock->now(), relayState: $relayState);
         $request = $this->messages->logoutRequest(pending: $pending, destination: $url, nameId: $nameId, sessionIndex: $sessionIndex);
@@ -157,7 +157,7 @@ final readonly class ServiceProvider
         [$document, $relayState] = $this->redirect->decode(rawQuery: $rawQuery, parameter: 'SAMLResponse', certificates: $this->idp->signingCertificates);
 
         if ($relayState !== $pending->relayState) {
-            throw MessageRejectedException::bindingParameter('RelayState', 'does not match the pending request');
+            throw BindingParameterException::relayStateMismatch();
         }
 
         $this->logouts->response($document, $pending);
@@ -174,7 +174,7 @@ final readonly class ServiceProvider
     /** The answer to a logout request of the identity provider, over HTTP-Redirect. */
     public function logoutResponse(LogoutRequestReceived $request, bool $success = true): OutboundMessage
     {
-        $url = $this->idp->logoutResponseUrl() ?? throw SamlConfigurationException::invalidSetting('singleLogoutServiceUrl', 'of the identity provider is required for logout');
+        $url = $this->idp->logoutResponseUrl() ?? throw InvalidSettingException::idpLogoutUrlRequired();
         $this->requireLogout();
         $response = $this->messages->logoutResponse(now: $this->clock->now(), destination: $url, request: $request, success: $success);
         $location = $this->redirect->encode(message: $response, destination: $url, relayState: $request->relayState, sign: true);
@@ -190,14 +190,14 @@ final readonly class ServiceProvider
 
     private function signing(): Credential
     {
-        return $this->sp->signingCredential ?? throw SamlConfigurationException::invalidSetting('signingCredential', 'is required to sign requests');
+        return $this->sp->signingCredential ?? throw InvalidSettingException::signingCredentialRequired();
     }
 
     /** Logout needs the service provider's logout service; its settings then hold a signing credential. */
     private function requireLogout(): void
     {
         if ($this->sp->singleLogoutServiceUrl === null) {
-            throw SamlConfigurationException::invalidSetting('singleLogoutServiceUrl', 'of the service provider is required for logout');
+            throw InvalidSettingException::spLogoutUrlRequired();
         }
     }
 }
