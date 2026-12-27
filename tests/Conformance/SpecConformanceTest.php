@@ -293,27 +293,38 @@ final class SpecConformanceTest extends TestCase
             }
 
             foreach (self::ownMethods($type) as $method) {
-                $name = $method->getName();
-
-                if (preg_match('/\Aget(?:[A-Z_]|\z)/', $name) === 1 && $method->getNumberOfParameters() === 0) {
-                    $found[] = $relative . '::' . $name . ': zero-argument getter (§18)';
-                }
-
-                if (preg_match('/\Aset[A-Z]/', $name) === 1) {
-                    $found[] = $relative . '::' . $name . ': setter (§18)';
-                }
-
-                if (in_array(needle: strtolower($name), haystack: ['toarray', 'fromarray', 'jsonserialize', 'tojson'], strict: true)) {
-                    $found[] = $relative . '::' . $name . ': serializes itself (§18)';
-                }
-
-                if (str_starts_with($name, '__') && $name !== '__construct') {
-                    $found[] = $relative . '::' . $name . ': magic method (§29.2)';
+                foreach (self::forbiddenMethodPatterns($method, $relative) as $violation) {
+                    $found[] = $violation;
                 }
             }
         }
 
         self::assertSame([], $found);
+    }
+
+    /** @return list<string> violations of the method naming and serialization rules */
+    private static function forbiddenMethodPatterns(ReflectionMethod $method, string $relative): array
+    {
+        $found = [];
+        $name = $method->getName();
+
+        if (preg_match('/\Aget(?:[A-Z_]|\z)/', $name) === 1 && $method->getNumberOfParameters() === 0) {
+            $found[] = $relative . '::' . $name . ': zero-argument getter (§18)';
+        }
+
+        if (preg_match('/\Aset[A-Z]/', $name) === 1) {
+            $found[] = $relative . '::' . $name . ': setter (§18)';
+        }
+
+        if (in_array(needle: strtolower($name), haystack: ['toarray', 'fromarray', 'jsonserialize', 'tojson'], strict: true)) {
+            $found[] = $relative . '::' . $name . ': serializes itself (§18)';
+        }
+
+        if (str_starts_with($name, '__') && $name !== '__construct') {
+            $found[] = $relative . '::' . $name . ': magic method (§29.2)';
+        }
+
+        return $found;
     }
 
     /** §30: no method takes an `object`; a parameter names the type it needs. */
