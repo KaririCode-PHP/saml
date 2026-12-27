@@ -4,6 +4,14 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Adopt signed and attested KaririCode DevKit 1.14.0 and its first-party
+  cognitive complexity rule, preserving the ceiling of 15 and unrelated
+  locked packages.
+
 ## [2.0.0] — 2026-12-18
 
 Conformance with KaririCode Specification 4.8.1: one final class per
