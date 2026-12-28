@@ -28,7 +28,7 @@ use KaririCode\Saml\ValueObject\Certificate;
  * once in the whole document; the enveloped-signature transform followed
  * by exclusive canonicalization; a digest and a signature algorithm from
  * the allowlists; no ds:Object. The key is one of the configured
- * certificates; ds:KeyInfo is never read. The signature is checked first
+ * certificates; ds:KeyInfo is never read. The signature is checked first,
  * the digest only once it holds. The caller then reads the very element it
  * passed, never a node found again by ID, which closes the signature
  * wrapping attacks (ADR-002).

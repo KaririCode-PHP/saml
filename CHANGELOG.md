@@ -8,11 +8,15 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
-- An encrypted assertion whose signature is missing, malformed or wrong is
-  refused with SAML_4827, as one that does not decrypt; before, its own code
-  told the two apart. It matters when `blockCiphers` allows AES-CBC (ADR-008).
-- Before a decrypted assertion, only a well-formed XML declaration is skipped
-  (ADR-008).
+- An encrypted assertion whose signature is missing, malformed or wrong is now
+  refused with `DecryptionFailedException` (SAML_4827), the same answer as for
+  one that does not decrypt. Before, it had the code of its own rule
+  (SAML_4805, SAML_4820 to SAML_4826). Code that tells these refusals apart
+  has to expect SAML_4827; a plain assertion keeps its codes. Update soon if
+  your `blockCiphers` allows AES-CBC (ADR-008).
+- An encrypted assertion that starts with a malformed XML declaration is
+  refused with SAML_4827; before, the declaration was skipped without being
+  checked. XML writers do not produce one (ADR-008).
 - A message with a relative namespace URI is refused with a `SamlException`
   where the application turns PHP warnings into exceptions; before, the
   warning of the canonicalization left `acceptLogin()` as the application's
@@ -26,7 +30,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - `MetadataReader` reads `WantAuthnRequestsSigned="1"` as true; before, such an
-  identity provider got unsigned requests.
+  identity provider got unsigned requests. `login()` now signs them, as it
+  already did for `"true"`, so `ServiceProviderSettings` needs a
+  `signingCredential`: without one, `login()` throws `InvalidSettingException`
+  (SAML_4880).
 - `IdentityProviderSettings` names `singleLogoutResponseUrl` when that URL is
   not absolute, instead of `singleLogoutServiceUrl`.
 
@@ -36,9 +43,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- Adopt signed and attested KaririCode DevKit 1.14.0 and its first-party
-  cognitive complexity rule, preserving the ceiling of 15 and unrelated
-  locked packages.
+- The quality gates run on KaririCode DevKit 1.14.0. Applications are not
+  affected.
 - The tests that refuse a hostile message form the group `fail-closed`, and
   `composer security` runs it.
 

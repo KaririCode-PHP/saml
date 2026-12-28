@@ -30,8 +30,8 @@ use KaririCode\Saml\ValueObject\Credential;
  * as a decryption oracle (ADR-003). The plaintext is parsed under the
  * namespaces in scope at the encrypted element, as XML Encryption §4.4
  * asks for an Element type, and with the same limits as any message; of
- * what stands before the assertion only white space and a well-formed XML
- * declaration are skipped (ADR-008).
+ * what stands around the assertion only a well-formed XML declaration, white
+ * space and nodes without content are skipped (ADR-008).
  *
  * Preconditions: the service provider's decryption credentials; the
  * allowed ciphers.
@@ -56,7 +56,7 @@ final readonly class AssertionDecrypter
     private const string SHA1 = 'http://www.w3.org/2000/09/xmldsig#sha1';
     private const string MGF1_SHA1 = 'http://www.w3.org/2009/xmlenc11#mgf1sha1';
 
-    /** An XML declaration and nothing else: no other byte of the plaintext is ever skipped (ADR-008). */
+    /** A well-formed XML declaration; a malformed one is not skipped, so the assertion is refused (ADR-008). */
     private const string DECLARATION = '/\A\s*<\?xml(?:\s+version\s*=\s*(["\'])1\.[0-9]\1)?(?:\s+encoding\s*=\s*(["\'])[A-Za-z][A-Za-z0-9._-]{0,39}\2)?(?:\s+standalone\s*=\s*(["\'])(?:yes|no)\3)?\s*\?>/';
 
     /**

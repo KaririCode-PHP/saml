@@ -330,7 +330,9 @@ echo str_contains($message->html(cspNonce: 'r4nd0m'), '<script nonce="r4nd0m">')
 
 Requests are signed when `signAuthnRequests` is set or the identity
 provider's metadata asks for it (`wantAuthnRequestsSigned`): in the query
-for HTTP-Redirect, in the XML for HTTP-POST.
+for HTTP-Redirect, in the XML for HTTP-POST. Signing needs a
+`signingCredential`; without one, `login()` throws `InvalidSettingException`
+(SAML_4880).
 
 ## Single logout
 

@@ -89,8 +89,9 @@ readonly (`SpecConformanceTest`).
    (`AssertionDecrypterTest`).
 2. Every later failure MUST throw `DecryptionFailed` with one message
    (`AssertionDecrypterTest`).
-3. The plaintext MUST be exactly one `saml:Assertion`, after at most a
-   well-formed XML declaration, parsed under the namespaces in scope and the
+3. The plaintext MUST hold exactly one `saml:Assertion` and, apart from a
+   well-formed XML declaration before it, white space and nodes without
+   content, nothing else. It is parsed under the namespaces in scope and the
    limits of §3 (`AssertionDecrypterTest`).
 4. An assertion encrypted with AES-CBC MUST carry its own valid signature
    ([ADR-003](../adr/ADR-003-assertion-decryption-without-an-oracle.md),

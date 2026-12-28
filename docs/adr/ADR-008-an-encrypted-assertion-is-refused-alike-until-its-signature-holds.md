@@ -29,8 +29,10 @@ are bytes a sender can change unseen.
 - A refusal after the signature holds keeps its own code: the content is the
   identity provider's.
 - A plain assertion keeps the code of each rule: its sender can read it.
-- Before the assertion, the decrypter skips white space and a well-formed XML
-  declaration only.
+- Before the assertion, the decrypter skips an XML declaration only when it is
+  well formed. Around the assertion it also skips white space, comments and
+  CDATA sections that hold nothing else, and processing instructions without
+  data; anything else is refused.
 
 ## Consequences
 
