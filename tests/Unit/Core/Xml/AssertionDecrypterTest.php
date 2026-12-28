@@ -83,6 +83,21 @@ final class AssertionDecrypterTest extends TestCase
         self::assertSame($encrypted->lookupNamespaceURI('q'), $value->lookupNamespaceURI('q'), 'as libxml reads it in the response');
     }
 
+    #[Test]
+    public function anXmlDeclarationBeforeTheAssertionIsSkipped(): void
+    {
+        $declarations = [
+            '<?xml version="1.0"?>',
+            "\n<?xml version = '1.1'  encoding = 'us-ascii'\tstandalone = 'no' ?>\n",
+            '<?xml encoding="UTF-8"?>',
+            '<?xml version="1.0" standalone="yes"?>',
+        ];
+
+        foreach ($declarations as $declaration) {
+            self::assertSame('_a1', self::decrypter()->decrypt(self::encrypted($declaration . self::ASSERTION, BlockCipher::Aes256Gcm->value))[0]->getAttribute('ID'), $declaration);
+        }
+    }
+
     /** @return iterable<string, array{SamlCode, string, array<string, mixed>, 3?: list<BlockCipher>}> */
     public static function refusals(): iterable
     {
@@ -134,6 +149,8 @@ final class AssertionDecrypterTest extends TestCase
         yield 'a plaintext with text beside the assertion' => [$gcm, ['plaintext' => 'text' . self::ASSERTION]];
         yield 'an empty plaintext' => [$gcm, ['plaintext' => ' ']];
         yield 'a plaintext with an entity declaration' => [$gcm, ['plaintext' => '<!ENTITY x "y">' . self::ASSERTION]];
+        yield 'a plaintext with other bytes in its XML declaration' => [$gcm, ['plaintext' => "<?xml version=\"1.0\" \x01\xFF<&?>" . self::ASSERTION]];
+        yield 'a plaintext with words in its XML declaration' => [$gcm, ['plaintext' => '<?xml version="1.0" words?>' . self::ASSERTION]];
         yield 'a plaintext that is not UTF-8' => [$gcm, ['plaintext' => "<saml:Assertion ID=\"\xE9\"/>"]];
     }
 

@@ -7,13 +7,14 @@ namespace KaririCode\Saml\Exception;
 use KaririCode\Exception\UnauthenticatedException;
 
 // ── Exception: DecryptionFailedException ─────────────────────────────
-// An encrypted assertion that could not be decrypted; one rule for
-// every cause, so the failure tells an attacker nothing (ADR-003).
+// An encrypted assertion that does not decrypt or whose signature does
+// not hold; one rule for every cause (ADR-003, ADR-008).
 // ─────────────────────────────────────────────────────────────────────
 
 /**
- * An encrypted assertion that could not be decrypted; one rule for every
- * cause, so the failure tells an attacker nothing (ADR-003).
+ * An encrypted assertion that does not decrypt, or whose own signature is
+ * missing, malformed or does not hold; one rule for every cause, so the
+ * failure tells an attacker nothing (ADR-003, ADR-008).
  *
  * One final class per failure (KaririCode Specification 4.8.1 §8.4,
  * ADR-007): family Unauthenticated, code 4827
@@ -80,7 +81,7 @@ use KaririCode\Exception\UnauthenticatedException;
  * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4, E-047, E-073, E-074;
- * ADR-006, ADR-007.
+ * ADR-003, ADR-006, ADR-007, ADR-008.
  *
  * @see https://www.w3.org/TR/xmlenc-core1/
  *

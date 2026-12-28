@@ -13,7 +13,7 @@ Where each decision about `kariricode/saml` 2.x is written down, and how to veri
        ├─ LoginResponseReader: header, signature, destination, issuer,       ADR-004
        │      status, InResponseTo, one assertion in the document
        │   ├─ SignatureVerifier: the configured certificates only          ADR-002
-       │   ├─ AssertionDecrypter: RSA-OAEP, AES-GCM, one failure            ADR-003
+       │   ├─ AssertionDecrypter: RSA-OAEP, AES-GCM, one failure            ADR-003, ADR-008
        │   └─ AssertionReader: subject, bearer, conditions, audience,       ADR-004
        │          authentication statement, attributes
        └─ ReplayCache ─▶ Login
@@ -32,6 +32,7 @@ Where each decision about `kariricode/saml` 2.x is written down, and how to veri
 | [ADR-005](adr/ADR-005-bindings-and-single-logout.md) | How HTTP-Redirect and HTTP-POST are read and written, and how logout runs |
 | [ADR-006](adr/ADR-006-exceptions-and-the-saml-code-block.md) | Which family each exception belongs to, and how the SAML block is laid out |
 | [ADR-007](adr/ADR-007-one-class-per-failure.md) | Why each code has its own final class, each rule its named constructor, and no message repeats what the message gave |
+| [ADR-008](adr/ADR-008-an-encrypted-assertion-is-refused-alike-until-its-signature-holds.md) | Why an encrypted assertion with a missing or wrong signature is refused as one that does not decrypt |
 | [SPEC-001](spec/SPEC-001-saml.md) | Normative behaviour: the types, reading, signatures, encryption, login, logout, metadata and the known limits |
 | [QD-V480](quality/QD-V480-COMPLIANCE.md) | Specification 4.8.1 gate evidence, with its status |
 | [QD-V460](quality/QD-V460-COMPLIANCE.md) | Specification 4.6.0 gate evidence, with its status |

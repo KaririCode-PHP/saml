@@ -15,8 +15,10 @@ use KaririCode\Saml\Core\Xml\Xml;
 use KaririCode\Saml\Enum\BlockCipher;
 use KaririCode\Saml\Exception\AssertionCountException;
 use KaririCode\Saml\Exception\AssertionReplayedException;
+use KaririCode\Saml\Exception\DecryptionFailedException;
 use KaririCode\Saml\Exception\EncryptionRequiredException;
 use KaririCode\Saml\Exception\InResponseToMismatchException;
+use KaririCode\Saml\Exception\SamlException;
 use KaririCode\Saml\Exception\SignatureMissingException;
 use KaririCode\Saml\Exception\UnexpectedElementException;
 use KaririCode\Saml\Exception\UnsolicitedResponseException;
@@ -38,7 +40,9 @@ use Psr\Clock\ClockInterface;
  * of the response: an assertion anywhere else is a wrapping attempt.
  * At least one valid signature always covers the assertion; the assertion
  * must carry its own unless the policy waives it, and always when it was
- * encrypted with AES-CBC (ADR-003).
+ * encrypted with AES-CBC. An encrypted assertion whose signature is
+ * missing or does not hold is refused as one that does not decrypt, with
+ * nothing that tells the two apart (ADR-003, ADR-008).
  *
  * Preconditions: the parsed samlp:Response; the pending request, or null
  * for an unsolicited response.
@@ -51,7 +55,7 @@ use Psr\Clock\ClockInterface;
  *
  *     $login = $reader->read($document, $pending, $relayState);
  *
- * References: ADR-002; ADR-003; ADR-004; SAML core §3.2.2, §6.2; SAML
+ * References: ADR-002; ADR-003; ADR-004; ADR-008; SAML core §3.2.2, §6.2; SAML
  * profiles §4.1.4.2, §4.1.4.3, §4.1.4.5.
  *
  * @internal
@@ -123,17 +127,25 @@ final readonly class LoginResponseReader
         return $found === null ? null : throw InResponseToMismatchException::noPendingRequest($found);
     }
 
-    /** The one assertion, decrypted and verified. */
+    /** The one assertion, decrypted and verified; an encrypted one is refused alike until its signature holds (ADR-008). */
     private function assertion(DOMDocument $document, DOMElement $response, bool $responseSigned): DOMElement
     {
         [$assertion, $cipher] = $this->open(self::onlyAssertion(document: $document, response: $response));
-        $assertionSigned = $this->verifier->verify(element: $assertion, trusted: $this->idp->signingCertificates);
 
-        if (!$assertionSigned && $this->mustBeSigned(responseSigned: $responseSigned, cipher: $cipher)) {
-            throw SignatureMissingException::on('saml:Assertion');
+        try {
+            $this->checkSignature(assertion: $assertion, required: $this->mustBeSigned(responseSigned: $responseSigned, cipher: $cipher));
+        } catch (SamlException $refusal) {
+            throw $cipher === null ? $refusal : DecryptionFailedException::couldNotDecrypt();
         }
 
         return $assertion;
+    }
+
+    private function checkSignature(DOMElement $assertion, bool $required): void
+    {
+        if (!$this->verifier->verify(element: $assertion, trusted: $this->idp->signingCertificates) && $required) {
+            throw SignatureMissingException::on('saml:Assertion');
+        }
     }
 
     /** The one saml:Assertion or saml:EncryptedAssertion of the whole document, a child of the response. */

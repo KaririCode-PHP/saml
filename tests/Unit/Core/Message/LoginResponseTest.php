@@ -19,12 +19,14 @@ use KaririCode\Saml\Core\Message\MessageReader;
 use KaririCode\Saml\Core\ServiceProvider;
 use KaririCode\Saml\Core\Xml\Xml;
 use KaririCode\Saml\Enum\BlockCipher;
+use KaririCode\Saml\Exception\DecryptionFailedException;
 use KaririCode\Saml\Exception\LoginRejectedException;
 use KaririCode\Saml\Exception\SamlCode;
 use KaririCode\Saml\Exception\StatusNotSuccessException;
 use KaririCode\Saml\Exception\UnexpectedElementException;
 use KaririCode\Saml\Tests\Fixture\Keys;
 use KaririCode\Saml\Tests\Support\Dom;
+use KaririCode\Saml\Tests\Support\Encryption;
 use KaririCode\Saml\Tests\Support\FixedClock;
 use KaririCode\Saml\Tests\Support\Idp;
 use KaririCode\Saml\Tests\Support\Rejection;
@@ -35,6 +37,7 @@ use KaririCode\Saml\ValueObject\PendingRequest;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -89,7 +92,7 @@ final class LoginResponseTest extends TestCase
         yield 'a response signed by another key' => [SamlCode::SignatureInvalid, static fn(DateTimeImmutable $now): string => Idp::response($now, signAssertion: false, signResponse: true, signer: Keys::credential('attacker')), new SecurityPolicy(wantAssertionsSigned: false)];
         yield 'a subject changed after signing' => [SamlCode::DigestMismatch, static fn(DateTimeImmutable $now): string => Idp::response($now, after: static fn(DOMDocument $document) => Dom::text('NameID', 'admin@example.com')(self::root($document)))];
         yield 'an attribute of the signed response changed after signing' => [SamlCode::DigestMismatch, static fn(DateTimeImmutable $now): string => Idp::response($now, signResponse: true, after: static fn(DOMDocument $document) => Dom::attribute('Response', 'InResponseTo', Idp::REQUEST . ' ')(self::root($document)))];
-        yield 'an unsigned AES-CBC assertion' => [SamlCode::SignatureMissing, static fn(DateTimeImmutable $now): string => Idp::response($now, signAssertion: false, signResponse: true, encrypt: self::CBC), new SecurityPolicy(blockCiphers: [BlockCipher::Aes128Cbc], wantAssertionsSigned: false)];
+        yield 'an unsigned AES-CBC assertion' => [SamlCode::DecryptionFailed, static fn(DateTimeImmutable $now): string => Idp::response($now, signAssertion: false, signResponse: true, encrypt: self::CBC), new SecurityPolicy(blockCiphers: [BlockCipher::Aes128Cbc], wantAssertionsSigned: false)];
 
         // The assertion.
         yield 'an assertion without ID' => [SamlCode::MissingAttribute, static fn(DateTimeImmutable $now): string => Idp::response($now, signAssertion: false, signResponse: true, assertion: Dom::attribute('Assertion', 'ID', null)), new SecurityPolicy(wantAssertionsSigned: false)];
@@ -383,6 +386,59 @@ final class LoginResponseTest extends TestCase
         self::assertSame('samlp:LogoutResponse', $exception->found);
     }
 
+    /** @return iterable<string, array{Closure(DateTimeImmutable): string}> */
+    public static function untrustedEncryptedAssertions(): iterable
+    {
+        foreach (['AES-CBC' => self::CBC, 'AES-GCM' => self::GCM] as $name => $cipher) {
+            yield "{$name}: unsigned" => [static fn(DateTimeImmutable $now): string => Idp::response($now, signAssertion: false, encrypt: $cipher)];
+            yield "{$name}: signed by another key" => [static fn(DateTimeImmutable $now): string => Idp::response($now, encrypt: $cipher, signer: Keys::credential('attacker'))];
+            yield "{$name}: changed after signing" => [self::encryptedAfter($cipher, Dom::text('NameID', 'admin@example.com'))];
+            yield "{$name}: another ID than the signed one" => [self::encryptedAfter($cipher, Dom::attribute('Assertion', 'ID', '_other'))];
+            yield "{$name}: the signed ID twice" => [self::encryptedAfter($cipher, Dom::attribute('Subject', 'ID', '_assertion1'))];
+            yield "{$name}: a signature without its value" => [self::encryptedAfter($cipher, Dom::remove('SignatureValue'))];
+            yield "{$name}: a signature without its digest" => [self::encryptedAfter($cipher, Dom::remove('DigestValue'))];
+            yield "{$name}: a signature algorithm out of the policy" => [self::encryptedAfter($cipher, Dom::attribute('SignatureMethod', 'Algorithm', 'http://www.w3.org/2000/09/xmldsig#rsa-sha1'))];
+        }
+
+        yield 'AES-CBC: ciphertext changed into bytes that are no XML' => [self::cbcStartingWith('not XML')];
+        yield 'AES-CBC: ciphertext changed into another assertion' => [self::cbcStartingWith('<x:Assertion/>')];
+    }
+
+    /**
+     * What an encrypted assertion says is unknown to its sender until its
+     * signature holds, so no refusal before that may tell one plaintext
+     * from another (ADR-008).
+     *
+     * @param Closure(DateTimeImmutable): string $response
+     */
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('untrustedEncryptedAssertions')]
+    public function anEncryptedAssertionIsRefusedAlikeUntilItsSignatureHolds(Closure $response): void
+    {
+        $clock = new FixedClock();
+        $provider = self::provider($clock, new SecurityPolicy(blockCiphers: BlockCipher::cases()));
+
+        $refusal = Rejection::expect(SamlCode::DecryptionFailed, static fn(): Login => $provider->acceptLogin($response($clock->now()), null, new PendingRequest(Idp::REQUEST, $clock->now())), DecryptionFailedException::class);
+
+        self::assertSame(DecryptionFailedException::couldNotDecrypt()->getMessage(), $refusal->getMessage());
+        self::assertNull($refusal->getPrevious(), 'the cause would tell what the uniform refusal hides');
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function anEncryptedAssertionWithAValidSignatureIsRefusedByItsOwnRule(): void
+    {
+        $clock = new FixedClock();
+        $provider = self::provider($clock, new SecurityPolicy(blockCiphers: BlockCipher::cases()));
+
+        foreach ([self::CBC, self::GCM] as $cipher) {
+            $response = Idp::response($clock->now(), encrypt: $cipher, assertion: Dom::text('Audience', 'https://other.example/sp'));
+
+            Rejection::expect(SamlCode::AudienceMismatch, static fn(): Login => $provider->acceptLogin($response, null, new PendingRequest(Idp::REQUEST, $clock->now())));
+        }
+    }
+
     private static function provider(FixedClock $clock, SecurityPolicy $policy = new SecurityPolicy()): ServiceProvider
     {
         return new ServiceProvider(Idp::sp($policy, decrypt: true), Idp::settings(), new InMemoryReplayCache($clock), $clock);
@@ -394,6 +450,40 @@ final class LoginResponseTest extends TestCase
         \assert($root !== null);
 
         return $root;
+    }
+
+    /**
+     * A response whose assertion is changed between signing and encryption.
+     *
+     * @param Closure(DOMElement): void $change
+     * @return Closure(DateTimeImmutable): string
+     */
+    private static function encryptedAfter(string $cipher, Closure $change): Closure
+    {
+        return static fn(DateTimeImmutable $now): string => Idp::response($now, after: static function (DOMDocument $document) use ($cipher, $change): void {
+            $assertion = Dom::find($document, 'Assertion');
+            $change($assertion);
+            Encryption::replace($assertion, $cipher, Keys::certificate('sp'));
+        });
+    }
+
+    /**
+     * A response whose AES-CBC content was cut to its first block, with the
+     * initialization vector changed so that the block reads as $start.
+     *
+     * @return Closure(DateTimeImmutable): string
+     */
+    private static function cbcStartingWith(string $start): Closure
+    {
+        return static fn(DateTimeImmutable $now): string => Idp::response($now, encrypt: self::CBC, after: static function (DOMDocument $document) use ($start): void {
+            self::root($document)->setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:x', Xml::ASSERTION);
+            $value = $document->getElementsByTagNameNS(Xml::XENC, 'CipherValue')->item(1);
+            \assert($value !== null);
+            $content = (string) base64_decode($value->textContent, true);
+            $padding = 16 - \strlen($start);
+            $wanted = $start . str_repeat(\chr($padding), $padding);
+            $value->textContent = base64_encode((substr($content, 0, 16) ^ '<saml:Assertion ' ^ $wanted) . substr($content, 16, 16));
+        });
     }
 
     /**

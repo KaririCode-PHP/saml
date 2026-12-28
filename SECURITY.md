@@ -44,7 +44,7 @@ these things:
 | Weak or unexpected algorithms: SHA-1, XPath, inclusive canonicalization | allowlists in the policy; anything else is refused (SAML_4823) |
 | XXE, entity expansion, network fetches | no DOCTYPE, no ENTITY, no network, UTF-8 only (SAML_4803, SAML_4804) |
 | Work without bound: a huge field, a DEFLATE bomb | size limits before decoding and while inflating (SAML_4801, SAML_4807) |
-| A decryption oracle (CCS 2011, NDSS 2013) | AES-GCM by default, AES-CBC only by choice and only for signed assertions, RSA-OAEP only, one message for every decryption failure (SAML_4827) |
+| A decryption oracle (CCS 2011, NDSS 2013) | AES-GCM by default, AES-CBC only by choice and only for signed assertions, RSA-OAEP only, one exception and message for every failure until the assertion's own signature holds (SAML_4827) |
 | An assertion for another service provider | Recipient, Destination and audience must name this one (SAML_4852, SAML_4858, SAML_4859) |
 | An old or early assertion | time windows with a clock skew of at most 300 s (SAML_4856, SAML_4857) |
 | A replayed assertion | the replay cache, keyed by assertion ID (SAML_4860) |
@@ -83,7 +83,7 @@ is summarized here; the authoritative wording is in
 | V11.3.1 no insecure modes or weak padding | 1 | no RSA PKCS #1 v1.5 key transport; no ECB | — | `AssertionDecrypterTest` |
 | V11.3.2 only approved ciphers and modes | 1 | AES-GCM by default | — | `AssertionDecrypterTest` |
 | V11.3.3 encrypted data is protected from modification | 2 | AES-GCM by default; **not met** when the policy allows AES-CBC | leave AES-CBC out unless an identity provider requires it | `AssertionDecrypterTest` |
-| V11.2.5 failures do not enable padding oracles | 3 | one exception and message for every decryption failure | — | `AssertionDecrypterTest::everyFailureAfterTheAlgorithmCheckLooksTheSame` |
+| V11.2.5 failures do not enable padding oracles | 3 | one exception and message for every decryption failure and every signature that does not hold inside an encrypted assertion; with AES-CBC the time of a refusal can still differ | leave AES-CBC out unless an identity provider requires it | `AssertionDecrypterTest::everyFailureAfterTheAlgorithmCheckLooksTheSame`, `LoginResponseTest::anEncryptedAssertionIsRefusedAlikeUntilItsSignatureHolds` |
 | V11.4.1 only approved hash functions for signatures | 1 | SHA-256 and SHA-512 | — | `SignatureVerifierTest` |
 | V11.6.1 approved algorithms for signatures | 2 | RSA PKCS #1 v1.5 signatures and ECDSA on P-256, P-384, P-521 | — | `KeyMaterialTest` |
 | V16.5.1 a generic message on security-sensitive errors | 2 | the codes say which rule failed; messages repeat no URL, entity ID, ID or value of the message, which are typed data on the exception (ADR-007) | show the user a generic page; log the exception | `NamedConstructorsTest`, `ExceptionShapeTest` |

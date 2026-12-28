@@ -29,7 +29,9 @@ use KaririCode\Saml\ValueObject\Credential;
  * exception with the same message, so the service provider cannot be used
  * as a decryption oracle (ADR-003). The plaintext is parsed under the
  * namespaces in scope at the encrypted element, as XML Encryption §4.4
- * asks for an Element type, and with the same limits as any message.
+ * asks for an Element type, and with the same limits as any message; of
+ * what stands before the assertion only white space and a well-formed XML
+ * declaration are skipped (ADR-008).
  *
  * Preconditions: the service provider's decryption credentials; the
  * allowed ciphers.
@@ -42,7 +44,7 @@ use KaririCode\Saml\ValueObject\Credential;
  *
  *     [$assertion, $cipher] = $decrypter->decrypt($encryptedAssertion);
  *
- * References: ADR-003; SAML core §2.3.4, §6; XML Encryption 1.1 §4.4,
+ * References: ADR-003; ADR-008; SAML core §2.3.4, §6; XML Encryption 1.1 §4.4,
  * §5.2.1, §5.2.3, §5.2.4, §5.5.2; Jager and Somorovsky, "How to Break XML
  * Encryption", CCS 2011.
  *
@@ -53,6 +55,9 @@ final readonly class AssertionDecrypter
     private const string ELEMENT_TYPE = 'http://www.w3.org/2001/04/xmlenc#Element';
     private const string SHA1 = 'http://www.w3.org/2000/09/xmldsig#sha1';
     private const string MGF1_SHA1 = 'http://www.w3.org/2009/xmlenc11#mgf1sha1';
+
+    /** An XML declaration and nothing else: no other byte of the plaintext is ever skipped (ADR-008). */
+    private const string DECLARATION = '/\A\s*<\?xml(?:\s+version\s*=\s*(["\'])1\.[0-9]\1)?(?:\s+encoding\s*=\s*(["\'])[A-Za-z][A-Za-z0-9._-]{0,39}\2)?(?:\s+standalone\s*=\s*(["\'])(?:yes|no)\3)?\s*\?>/';
 
     /**
      * @param list<Credential> $credentials
@@ -156,7 +161,7 @@ final readonly class AssertionDecrypter
 
     private function assertion(DOMElement $encrypted, ?string $plaintext): DOMElement
     {
-        $plaintext = $plaintext === null ? '' : (string) preg_replace('/\A\s*<\?xml[^>]*\?>/', '', $plaintext);
+        $plaintext = $plaintext === null ? '' : (string) preg_replace(self::DECLARATION, '', $plaintext);
 
         try {
             $root = $this->loader->load('<saml:Plaintext' . self::namespaces($encrypted) . '>' . $plaintext . '</saml:Plaintext>')->documentElement;

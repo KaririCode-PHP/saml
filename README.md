@@ -102,8 +102,10 @@ for what the user may do,
   message. List several certificates while the identity provider replaces its
   key ([ADR-002](docs/adr/ADR-002-a-strict-xml-signature-verifier.md)).
 - **Encrypted assertions.** RSA-OAEP with AES-GCM; AES-CBC only when you allow
-  it, and then only for a signed assertion. Every failure to decrypt looks the
-  same ([ADR-003](docs/adr/ADR-003-assertion-decryption-without-an-oracle.md)).
+  it, and then only for a signed assertion. A failure to decrypt and a
+  signature that does not hold look the same
+  ([ADR-003](docs/adr/ADR-003-assertion-decryption-without-an-oracle.md),
+  [ADR-008](docs/adr/ADR-008-an-encrypted-assertion-is-refused-alike-until-its-signature-holds.md)).
 - **Defensive XML.** UTF-8 only, no document type, no entity, no network
   access, and a size limit before parsing and while inflating
   ([SPEC-001](docs/spec/SPEC-001-saml.md)).
@@ -507,10 +509,10 @@ echo $container->get(MetadataReader::class) instanceof MetadataReader ? 'bound' 
 - Metadata is read, not verified: its trust comes from how you obtain it.
 - A logout request is not recorded as used: the same signed request is
   accepted again until its `NotOnOrAfter`, or without end when it has none.
-- If you allow AES-CBC, answer every refused login with the same page: a
-  failed decryption (SAML_4827) and a failed signature (SAML_4820 to
-  SAML_4822) have different codes, and showing which one happened can help an
-  attacker decrypt a captured assertion.
+- SAML_4827 does not say why an encrypted assertion was refused: the key does
+  not open it, or its signature is missing or does not hold.
+- AES-CBC does not protect what it encrypts. If you allow it, the time a
+  refusal takes can still depend on the content; use AES-GCM where you can.
 
 [SPEC-001 §10](docs/spec/SPEC-001-saml.md#10-known-limits) lists them with
 their reasons.
@@ -592,7 +594,7 @@ takes the failures of a message that cannot be read,
 | SAML_4824 | `ReferenceMismatch` | `ReferenceMismatchException` (Unauthenticated) | `notTheSignedElement` | the signature references something else |
 | SAML_4825 | `DuplicateId` | `DuplicateIdException` (Unauthenticated) | `onSeveralElements` | the ID appears twice |
 | SAML_4826 | `MalformedSignature` | `MalformedSignatureException` (Unauthenticated) | `severalSignatures`, `signatureChildren`, `signedInfoChildren`, `inclusiveNamespacesOnly`, `notBase64`, `ecdsaLength`, `ecdsaNotDer` | the signature's structure |
-| SAML_4827 | `DecryptionFailed` | `DecryptionFailedException` (Unauthenticated) | `couldNotDecrypt` | the encrypted assertion cannot be decrypted |
+| SAML_4827 | `DecryptionFailed` | `DecryptionFailedException` (Unauthenticated) | `couldNotDecrypt` | the encrypted assertion does not decrypt, or its signature is missing or does not hold |
 | SAML_4828 | `EncryptionRequired` | `EncryptionRequiredException` (Unauthenticated) | `inTheClear` | a plain assertion when encryption is required |
 | SAML_4850 | `StatusNotSuccess` | `StatusNotSuccessException` (Unauthenticated) | `answered` | the identity provider did not succeed; `$e->statusCodes`, `$e->statusMessage` |
 | SAML_4851 | `IssuerMismatch` | `IssuerMismatchException` (Unauthenticated) | `notTheIdentityProvider`, `notAnEntity` | another issuer |
@@ -739,7 +741,7 @@ of this README with the demo identity provider of `tests/Documentation`.
 ## Documentation
 
 - [SPEC-001: kariricode/saml 2.0.0](docs/spec/SPEC-001-saml.md)
-- [Architecture decision records](docs/adr) (7)
+- [Architecture decision records](docs/adr) (8)
 - [QD-V480-COMPLIANCE: kariricode/saml](docs/quality/QD-V480-COMPLIANCE.md)
 - [QD-V460-COMPLIANCE: kariricode/saml](docs/quality/QD-V460-COMPLIANCE.md)
 - [KaririCode\Saml — Documentation](docs/README.md)
@@ -749,8 +751,8 @@ of this README with the demo identity provider of `tests/Documentation`.
 Everything the browser carries is attacker-controlled: the response, the
 relay state, the query of a logout. The package parses it within a size
 limit and without a document type, verifies signatures with the keys you
-configured over exactly the element it then reads, decrypts without
-telling one failure from another, and applies the profile's rules before
+configured over exactly the element it then reads, refuses an
+encrypted assertion without telling why until its signature holds, and applies the profile's rules before
 it returns a `Login`. See [SECURITY.md](SECURITY.md) for the threat model
 and the ASVS 5.0 requirement map.
 

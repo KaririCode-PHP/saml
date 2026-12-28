@@ -6,6 +6,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- An encrypted assertion whose signature is missing, malformed or wrong is
+  refused with SAML_4827, as one that does not decrypt; before, its own code
+  told the two apart. It matters when `blockCiphers` allows AES-CBC (ADR-008).
+- Before a decrypted assertion, only a well-formed XML declaration is skipped
+  (ADR-008).
+
 ### Dependencies
 
 - Accept published Exception 3.x alongside the existing 2.x range.
