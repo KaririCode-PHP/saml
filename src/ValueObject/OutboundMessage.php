@@ -24,9 +24,21 @@ use KaririCode\Saml\Enum\Binding;
  *
  * Example:
  *
- *     $message->binding === Binding::HttpRedirect
- *         ? header('Location: ' . $message->url, true, 303)
- *         : print $message->html();
+ * ```php
+ * use KaririCode\Saml\Enum\Binding;
+ * use KaririCode\Saml\ValueObject\OutboundMessage;
+ *
+ * $message = new OutboundMessage(
+ *     Binding::HttpPost,
+ *     'https://idp.example/sso',
+ *     ['SAMLRequest' => 'PHNhbWxwOkF1dGhuUmVxdWVzdC8+'],
+ * );
+ *
+ * $page = $message->html(cspNonce: 'r4nd0m');
+ *
+ * assert(str_contains($page, 'action="https://idp.example/sso"'));
+ * assert(str_contains($page, '<script nonce="r4nd0m">'));
+ * ```
  *
  * References: ADR-005; SAML bindings §3.4.4, §3.5.4.
  *

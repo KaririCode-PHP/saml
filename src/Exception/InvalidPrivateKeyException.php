@@ -28,10 +28,20 @@ use KaririCode\Exception\ConfigurationException;
  *
  * Side effects: none.
  *
- * Example: a key with a wrong passphrase throws notPem(). an RSA key of
- * 1024 bits throws weakKey(). a credential that pairs a key with the
- * certificate of another key throws notOfCertificate(). a key OpenSSL
- * refuses to sign with throws cannotSign().
+ * Example:
+ *
+ * ```php
+ * use KaririCode\Saml\Exception\InvalidPrivateKeyException;
+ * use KaririCode\Saml\Exception\SamlCode;
+ * use KaririCode\Saml\ValueObject\PrivateKey;
+ *
+ * try {
+ *     PrivateKey::fromPem('not a key');
+ * } catch (InvalidPrivateKeyException $refused) {
+ *     assert($refused->errorCode === SamlCode::InvalidPrivateKey);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4, E-047, E-073, E-074;
  * ADR-006, ADR-007.

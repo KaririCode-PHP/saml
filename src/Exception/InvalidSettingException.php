@@ -30,23 +30,19 @@ use KaririCode\Exception\ConfigurationException;
  *
  * Side effects: none.
  *
- * Example: an assertionConsumerServiceUrl of "/acs" throws
- * notAbsoluteUrl('assertionConsumerServiceUrl'). an entity ID with a space
- * throws malformedEntityId(). identity provider settings without
- * certificates throw noSigningCertificates(). signed requests without a
- * credential throw signingCredentialRequired(). an ECDSA algorithm with an
- * RSA key throws requestAlgorithmOfAnotherKey(). an ECDSA key on the
- * HTTP-Redirect binding throws redirectNeedsRsa(). an RSA algorithm for an
- * ECDSA key throws algorithmOfAnotherKey(). a decryption key given as a
- * string throws decryptionCredentialsNotCredentials(). required encryption
- * without a credential throws noDecryptionCredential(). a logout with an
- * identity provider that has no logout service throws
- * idpLogoutUrlRequired(). a logout request on a service provider without a
- * logout service throws spLogoutUrlRequired(). `new
- * SecurityPolicy(clockSkew: 600)` throws clockSkewOutOfRange(). `new
- * SecurityPolicy(maxMessageBytes: 1024)` throws
- * maxMessageBytesOutOfRange(). `new SecurityPolicy(signatureAlgorithms:
- * [])` throws notAListOf('signatureAlgorithms', 'SignatureAlgorithm').
+ * Example:
+ *
+ * ```php
+ * use KaririCode\Saml\Configuration\SecurityPolicy;
+ * use KaririCode\Saml\Exception\InvalidSettingException;
+ *
+ * try {
+ *     new SecurityPolicy(clockSkew: 600);
+ * } catch (InvalidSettingException $refused) {
+ *     assert($refused->setting === 'clockSkew');
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4, E-047, E-073, E-074;
  * ADR-006, ADR-007.

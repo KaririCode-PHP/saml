@@ -52,8 +52,31 @@ use Psr\Clock\ClockInterface;
  *
  * Example:
  *
- *     $sp = new ServiceProvider($spSettings, $idpSettings, $replayCache);
- *     $login = $sp->acceptLogin($_POST['SAMLResponse'], $_POST['RelayState'] ?? null, $pending);
+ * ```php
+ * use KaririCode\Saml\Configuration\IdentityProviderSettings;
+ * use KaririCode\Saml\Configuration\ServiceProviderSettings;
+ * use KaririCode\Saml\Core\InMemoryReplayCache;
+ * use KaririCode\Saml\Core\ServiceProvider;
+ * use KaririCode\Saml\Core\SystemClock;
+ * use KaririCode\Saml\ValueObject\Certificate;
+ *
+ * $key = openssl_pkey_new(['private_key_bits' => 2048]);
+ * $csr = openssl_csr_new(['commonName' => 'idp.example'], $key);
+ * openssl_x509_export(openssl_csr_sign($csr, null, $key, 365), $pem);
+ * $sp = new ServiceProvider(
+ *     new ServiceProviderSettings('https://sp.example/saml', 'https://sp.example/acs'),
+ *     new IdentityProviderSettings('https://idp.example', 'https://idp.example/sso', [
+ *         Certificate::fromPem($pem),
+ *     ]),
+ *     new InMemoryReplayCache(new SystemClock()),
+ * );
+ *
+ * $redirect = $sp->login(relayState: '/orders');
+ *
+ * // send the browser to $redirect->url and keep $redirect->pending in the session
+ * assert(str_starts_with($redirect->url, 'https://idp.example/sso?SAMLRequest='));
+ * assert($redirect->pending?->relayState === '/orders');
+ * ```
  *
  * References: ADR-001; ADR-004; ADR-005; SAML profiles §4.1, §4.4.
  *

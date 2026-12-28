@@ -24,7 +24,17 @@ use DateTimeImmutable;
  *
  * Example:
  *
- *     $_SESSION['saml'] = $redirect->pending;
+ * ```php
+ * use KaririCode\Saml\ValueObject\PendingRequest;
+ *
+ * $issuedAt = new DateTimeImmutable('2026-12-28T10:00:00Z');
+ * $pending = new PendingRequest('_request1', $issuedAt, '/orders');
+ *
+ * // it holds no secret and can be kept in the session between the two requests
+ * $restored = unserialize(serialize($pending));
+ *
+ * assert($restored->id === '_request1' && $restored->relayState === '/orders');
+ * ```
  *
  * References: ADR-004; SAML profiles §4.1.4.3.
  *

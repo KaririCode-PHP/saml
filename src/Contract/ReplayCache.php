@@ -26,9 +26,23 @@ use DateTimeImmutable;
  *
  * Example:
  *
- *     if (!$cache->consume($assertionId, $expiresAt)) {
- *         // replayed
+ * ```php
+ * use KaririCode\Saml\Contract\ReplayCache;
+ *
+ * $cache = new class implements ReplayCache {
+ *     // a shared store in production
+ *     private array $seen = [];
+ *
+ *     public function consume(string $id, DateTimeImmutable $expiresAt): bool
+ *     {
+ *         return !isset($this->seen[$id]) && ($this->seen[$id] = $expiresAt) !== null;
  *     }
+ * };
+ * $expiresAt = new DateTimeImmutable('+5 minutes');
+ *
+ * assert($cache->consume('_assertion1', $expiresAt));
+ * assert(!$cache->consume('_assertion1', $expiresAt));
+ * ```
  *
  * References: ADR-004; SAML profiles §4.1.4.5.
  *

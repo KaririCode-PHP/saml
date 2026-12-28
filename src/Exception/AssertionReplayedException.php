@@ -28,7 +28,25 @@ use KaririCode\Exception\UnauthenticatedException;
  *
  * Side effects: none.
  *
- * Example: a response posted twice throws alreadyUsed('_a1').
+ * Example:
+ *
+ * ```php
+ * use KaririCode\Saml\Core\InMemoryReplayCache;
+ * use KaririCode\Saml\Core\SystemClock;
+ * use KaririCode\Saml\Exception\AssertionReplayedException;
+ *
+ * $cache = new InMemoryReplayCache(new SystemClock());
+ * $expiresAt = new DateTimeImmutable('+5 minutes');
+ * $cache->consume('_a1', $expiresAt);
+ *
+ * // acceptLogin() does this for a signed response that is posted a second time
+ * try {
+ *     $cache->consume('_a1', $expiresAt) || throw AssertionReplayedException::alreadyUsed('_a1');
+ * } catch (AssertionReplayedException $refused) {
+ *     assert($refused->id === '_a1');
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4, E-047, E-073, E-074;
  * ADR-006, ADR-007.

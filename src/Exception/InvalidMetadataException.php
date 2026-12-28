@@ -31,14 +31,22 @@ use Throwable;
  *
  * Side effects: none.
  *
- * Example: metadata of a service provider only throws
- * noIdentityProvider(). metadata without https://idp.example throws
- * noSuchEntity('https://idp.example'). an EntitiesDescriptor of two
- * identity providers read without an entity ID throws severalEntities().
- * an identity provider with an artifact binding only throws
- * noSingleSignOn(). an identity provider without a signing KeyDescriptor
- * throws noSigningCertificate(). metadata with a DOCTYPE throws
- * unreadable($refusal), the refusal of the reader chained.
+ * Example:
+ *
+ * ```php
+ * use KaririCode\Saml\Core\Metadata\MetadataReader;
+ * use KaririCode\Saml\Exception\InvalidMetadataException;
+ *
+ * $xml = '<md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata"'
+ *     . ' entityID="https://sp.example/saml"/>';   // describes no identity provider
+ *
+ * try {
+ *     (new MetadataReader())->identityProvider($xml, 'https://sp.example/saml');
+ * } catch (InvalidMetadataException $refused) {
+ *     assert($refused->entityId === 'https://sp.example/saml');
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4, E-047, E-073, E-074;
  * ADR-006, ADR-007.

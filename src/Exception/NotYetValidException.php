@@ -28,8 +28,16 @@ use KaririCode\Exception\UnauthenticatedException;
  *
  * Side effects: none.
  *
- * Example: conditions valid from tomorrow throw
- * element('saml:Conditions').
+ * Example:
+ *
+ * ```php
+ * use KaririCode\Saml\Exception\NotYetValidException;
+ *
+ * // acceptLogin() throws it for a signed assertion whose NotBefore is still ahead
+ * $refused = NotYetValidException::element('saml:Conditions');
+ *
+ * assert($refused->element === 'saml:Conditions');
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4, E-047, E-073, E-074;
  * ADR-006, ADR-007.

@@ -25,7 +25,23 @@ use DateTimeImmutable;
  *
  * Example:
  *
- *     $email = $login->first('mail');
+ * ```php
+ * use KaririCode\Saml\ValueObject\Attribute;
+ * use KaririCode\Saml\ValueObject\Login;
+ * use KaririCode\Saml\ValueObject\NameId;
+ *
+ * $login = new Login(
+ *     issuer: 'https://idp.example',
+ *     nameId: new NameId('ana@example.com'),
+ *     authnInstant: new DateTimeImmutable('2026-12-28T10:00:00Z'),
+ *     attributes: ['groups' => new Attribute('groups', ['staff', 'admins'])],
+ *     assertionId: '_a1',
+ *     responseId: '_r1',
+ *     sessionIndex: '_session1',
+ * );
+ *
+ * assert($login->first('groups') === 'staff' && $login->values('mail') === []);
+ * ```
  *
  * References: ADR-004; SAML core §2.7.2; SAML profiles §4.1.4.3.
  *

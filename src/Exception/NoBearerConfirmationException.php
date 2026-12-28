@@ -29,13 +29,17 @@ use KaririCode\Exception\UnauthenticatedException;
  *
  * Side effects: none.
  *
- * Example: a subject confirmed by holder-of-key only throws none(). a
- * bearer confirmation without SubjectConfirmationData throws noData(). a
- * confirmation for another endpoint throws otherRecipient(). a
- * confirmation without NotOnOrAfter throws noNotOnOrAfter(). a
- * confirmation with NotBefore throws carriesNotBefore(). a confirmation
- * whose NotOnOrAfter is past throws expired(). a confirmation whose
- * InResponseTo is another request throws otherRequest().
+ * Example:
+ *
+ * ```php
+ * use KaririCode\Saml\Exception\NoBearerConfirmationException;
+ * use KaririCode\Saml\Exception\SamlCode;
+ *
+ * // acceptLogin() throws it for a signed assertion whose bearer confirmation is past
+ * $refused = NoBearerConfirmationException::expired();
+ *
+ * assert($refused->errorCode === SamlCode::NoBearerConfirmation);
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4, E-047, E-073, E-074;
  * ADR-006, ADR-007.

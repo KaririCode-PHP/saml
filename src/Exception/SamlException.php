@@ -24,11 +24,18 @@ use Throwable;
  *
  * Example:
  *
- *     try {
- *         $login = $serviceProvider->acceptLogin($request, $pending);
- *     } catch (SamlException $error) {
- *         $log->warning($error->getMessage(), ['code' => $error->errorCode->value]);
- *     }
+ * ```php
+ * use KaririCode\Saml\Exception\SamlCode;
+ * use KaririCode\Saml\Exception\SamlException;
+ * use KaririCode\Saml\ValueObject\Certificate;
+ *
+ * try {
+ *     Certificate::fromBase64('***');
+ * } catch (SamlException $refused) {
+ *     assert($refused->errorCode === SamlCode::InvalidCertificate);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: ADR-006.
  *

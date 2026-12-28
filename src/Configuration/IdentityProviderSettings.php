@@ -29,11 +29,23 @@ use KaririCode\Saml\ValueObject\Certificate;
  *
  * Example:
  *
- *     $idp = new IdentityProviderSettings(
- *         entityId: 'https://idp.example/saml',
- *         singleSignOnServiceUrl: 'https://idp.example/sso',
- *         signingCertificates: [Certificate::fromPem($pem)],
- *     );
+ * ```php
+ * use KaririCode\Saml\Configuration\IdentityProviderSettings;
+ * use KaririCode\Saml\ValueObject\Certificate;
+ *
+ * $key = openssl_pkey_new(['private_key_bits' => 2048]);
+ * $csr = openssl_csr_new(['commonName' => 'idp.example'], $key);
+ * openssl_x509_export(openssl_csr_sign($csr, null, $key, 365), $pem);
+ *
+ * $idp = new IdentityProviderSettings(
+ *     entityId: 'https://idp.example/saml',
+ *     singleSignOnServiceUrl: 'https://idp.example/sso',
+ *     signingCertificates: [Certificate::fromPem($pem)],
+ *     singleLogoutServiceUrl: 'https://idp.example/slo',
+ * );
+ *
+ * assert($idp->logoutResponseUrl() === 'https://idp.example/slo');
+ * ```
  *
  * References: ADR-001; ADR-002; SAML metadata §2.4.3.
  *

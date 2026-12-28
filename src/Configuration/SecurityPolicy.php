@@ -32,7 +32,15 @@ use KaririCode\Saml\Exception\InvalidSettingException;
  *
  * Example:
  *
- *     $policy = new SecurityPolicy(clockSkew: 60, wantAssertionsEncrypted: true);
+ * ```php
+ * use KaririCode\Saml\Configuration\SecurityPolicy;
+ * use KaririCode\Saml\Enum\BlockCipher;
+ *
+ * $policy = new SecurityPolicy(clockSkew: 60);
+ *
+ * assert($policy->wantAssertionsSigned && !$policy->allowUnsolicited);
+ * assert(!in_array(BlockCipher::Aes256Cbc, $policy->blockCiphers, true));
+ * ```
  *
  * References: ADR-002; ADR-003; ADR-004; ASVS 5.0 V9.1.2, V9.2.1, V11.3.2,
  * V11.3.3.

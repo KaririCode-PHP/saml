@@ -28,11 +28,18 @@ namespace KaririCode\Saml\Exception;
  *
  * Example:
  *
- *     try {
- *         $idp = (new MetadataReader())->identityProvider($xml);
- *     } catch (SamlConfigurationException $e) {
- *         $deploy->fail($e->errorCode);
- *     }
+ * ```php
+ * use KaririCode\Saml\Core\Metadata\MetadataReader;
+ * use KaririCode\Saml\Exception\SamlCode;
+ * use KaririCode\Saml\Exception\SamlConfigurationException;
+ *
+ * try {
+ *     (new MetadataReader())->identityProvider('<nothing/>');
+ * } catch (SamlConfigurationException $refused) {
+ *     assert($refused->errorCode === SamlCode::InvalidMetadata);   // fail the deploy
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4; ADR-006, ADR-007.
  *

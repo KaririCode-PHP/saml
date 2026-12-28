@@ -31,10 +31,18 @@ use KaririCode\Saml\ValueObject\Credential;
  *
  * Example:
  *
- *     $sp = new ServiceProviderSettings(
- *         entityId: 'https://sp.example/saml',
- *         assertionConsumerServiceUrl: 'https://sp.example/saml/acs',
- *     );
+ * ```php
+ * use KaririCode\Saml\Configuration\SecurityPolicy;
+ * use KaririCode\Saml\Configuration\ServiceProviderSettings;
+ *
+ * $sp = new ServiceProviderSettings(
+ *     entityId: 'https://sp.example/saml',
+ *     assertionConsumerServiceUrl: 'https://sp.example/saml/acs',
+ *     security: new SecurityPolicy(clockSkew: 60),
+ * );
+ *
+ * assert($sp->security->clockSkew === 60 && $sp->signAuthnRequests === false);
+ * ```
  *
  * References: ADR-001; ADR-005; SAML metadata §2.4.4.
  *

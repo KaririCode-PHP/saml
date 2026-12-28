@@ -31,7 +31,19 @@ use SensitiveParameter;
  *
  * Example:
  *
- *     $key = PrivateKey::fromPem(file_get_contents('sp.key'));
+ * ```php
+ * use KaririCode\Saml\Enum\SignatureAlgorithm;
+ * use KaririCode\Saml\ValueObject\PrivateKey;
+ *
+ * $key = openssl_pkey_new(['private_key_bits' => 2048]);
+ * openssl_pkey_export($key, $pem, 'correct horse');
+ *
+ * $private = PrivateKey::fromPem($pem, 'correct horse');
+ * $signature = $private->sign('SAMLRequest=fZA', SignatureAlgorithm::RsaSha256);
+ *
+ * assert(strlen($signature) === 256);
+ * assert(!$private->supports(SignatureAlgorithm::EcdsaSha256));
+ * ```
  *
  * References: ADR-002; ADR-003; ASVS 5.0 V11.3.1, V11.6.1.
  *

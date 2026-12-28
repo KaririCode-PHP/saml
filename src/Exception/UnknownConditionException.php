@@ -31,8 +31,16 @@ use KaririCode\Exception\UnauthenticatedException;
  *
  * Side effects: none.
  *
- * Example: a saml:Condition of a custom type throws
- * cannotEvaluate('saml:Condition').
+ * Example:
+ *
+ * ```php
+ * use KaririCode\Saml\Exception\UnknownConditionException;
+ *
+ * // acceptLogin() throws it for a signed assertion with a condition of a custom type
+ * $refused = UnknownConditionException::cannotEvaluate('saml:Condition');
+ *
+ * assert($refused->condition === 'saml:Condition');
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4, E-047, E-073, E-074;
  * ADR-006, ADR-007.

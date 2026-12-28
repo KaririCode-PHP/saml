@@ -27,7 +27,14 @@ use Override;
  *
  * Example:
  *
- *     $error->errorCode === SamlCode::SignatureInvalid; // SAML_4821
+ * ```php
+ * use KaririCode\Saml\Exception\SamlCode;
+ *
+ * $code = SamlCode::from(4821);
+ *
+ * assert($code === SamlCode::SignatureInvalid);
+ * assert(SamlCode::prefix() === 'SAML');
+ * ```
  *
  * References: ADR-006; kariricode/exception, CODE-BLOCKS.md.
  *

@@ -23,7 +23,14 @@ namespace KaririCode\Saml\Enum;
  *
  * Example:
  *
- *     DigestAlgorithm::Sha256->hash(); // 'sha256'
+ * ```php
+ * use KaririCode\Saml\Enum\DigestAlgorithm;
+ *
+ * $digest = DigestAlgorithm::from('http://www.w3.org/2001/04/xmlenc#sha256');
+ *
+ * assert($digest->hash() === 'sha256');
+ * assert(DigestAlgorithm::tryFrom('http://www.w3.org/2000/09/xmldsig#sha1') === null);
+ * ```
  *
  * References: ADR-002; XML Encryption 1.1 §5.8.2, §5.8.4.
  *

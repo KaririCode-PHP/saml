@@ -22,7 +22,18 @@ namespace KaririCode\Saml\ValueObject;
  *
  * Example:
  *
- *     $sessions->endFor($request->nameId->value, $request->sessionIndexes);
+ * ```php
+ * use KaririCode\Saml\ValueObject\LogoutRequestReceived;
+ * use KaririCode\Saml\ValueObject\NameId;
+ *
+ * $request = new LogoutRequestReceived('_l1', new NameId('ana@example.com'), ['_session1']);
+ * $sessions = ['_session1' => 'ana@example.com', '_session2' => 'ana@example.com'];
+ *
+ * // end only the sessions the identity provider names
+ * $sessions = array_diff_key($sessions, array_flip($request->sessionIndexes));
+ *
+ * assert(array_keys($sessions) === ['_session2']);
+ * ```
  *
  * References: ADR-005; SAML core §3.7.1, §3.7.3.
  *
