@@ -50,7 +50,7 @@ use KaririCode\Exception\UnauthenticatedException;
  *     ]),
  *     new InMemoryReplayCache(new SystemClock()),
  * );
- * // the digest in the signature is not the one of the response
+ * // the identity provider signed another digest than the one of the response
  * $xml = '<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"'
  *     . ' xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" Version="2.0"'
  *     . ' ID="_r1" IssueInstant="2026-12-28T10:00:00Z">'
@@ -62,8 +62,13 @@ use KaririCode\Exception\UnauthenticatedException;
  *     . '<ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/></ds:Transforms>'
  *     . '<ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>'
  *     . '<ds:DigestValue>AAAA</ds:DigestValue></ds:Reference></ds:SignedInfo>'
- *     . '<ds:SignatureValue>AAAA</ds:SignatureValue></ds:Signature>'
+ *     . '<ds:SignatureValue>VALUE</ds:SignatureValue></ds:Signature>'
  *     . '</samlp:Response>';
+ * $document = new DOMDocument();
+ * $document->loadXML($xml);
+ * $signedInfo = $document->getElementsByTagName('SignedInfo')->item(0);
+ * openssl_sign($signedInfo->C14N(true), $value, $key, OPENSSL_ALGO_SHA256);
+ * $xml = str_replace('VALUE', base64_encode($value), $xml);
  * try {
  *     $sp->acceptLogin(base64_encode($xml));
  * } catch (DigestMismatchException $refused) {
