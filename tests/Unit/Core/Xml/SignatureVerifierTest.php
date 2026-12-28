@@ -224,6 +224,20 @@ final class SignatureVerifierTest extends TestCase
         Rejection::expect($code, static fn(): bool => self::verifier()->verify($element, [Idp::certificate(), Keys::certificate('idp-ec', ec: true)]));
     }
 
+    /**
+     * Whoever sends a message chooses what its canonicalization costs, so
+     * the content is canonicalized only under a signature that holds.
+     */
+    #[Test]
+    #[Group('fail-closed')]
+    public function theContentIsNotDigestedUntilTheSignatureHolds(): void
+    {
+        $element = self::element();
+        Forge::sign($element, ['credential' => Keys::credential('attacker'), 'digestValue' => base64_encode('other')]);
+
+        Rejection::expect(SamlCode::SignatureInvalid, static fn(): bool => self::verifier()->verify($element, [Idp::certificate()]));
+    }
+
     #[Test]
     #[Group('fail-closed')]
     public function theAlgorithmsAreThoseOfThePolicy(): void

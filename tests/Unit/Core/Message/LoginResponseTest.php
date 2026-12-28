@@ -8,6 +8,8 @@ use Closure;
 use DateTimeImmutable;
 use DOMDocument;
 use DOMElement;
+use DOMNode;
+use ErrorException;
 use KaririCode\Saml\Configuration\SecurityPolicy;
 use KaririCode\Saml\Contract\ReplayCache;
 use KaririCode\Saml\Core\InMemoryReplayCache;
@@ -442,6 +444,49 @@ final class LoginResponseTest extends TestCase
 
             Rejection::expect(SamlCode::AudienceMismatch, static fn(): Login => $provider->acceptLogin($response, null, new PendingRequest(Idp::REQUEST, $clock->now())));
         }
+    }
+
+    /** @return iterable<string, array{SamlCode, Closure(DateTimeImmutable): string}> */
+    public static function relativeNamespaces(): iterable
+    {
+        yield 'plain, in scope at the signature' => [SamlCode::SignatureInvalid, static fn(DateTimeImmutable $now): string => Idp::response($now, after: static fn(DOMDocument $document) => self::declareRelativeNamespace($document, 'Assertion'))];
+        yield 'plain, in the content only' => [SamlCode::SignatureInvalid, static fn(DateTimeImmutable $now): string => Idp::response($now, after: static fn(DOMDocument $document) => self::declareRelativeNamespace($document, 'NameID'))];
+
+        foreach (['AES-CBC' => self::CBC, 'AES-GCM' => self::GCM] as $name => $cipher) {
+            foreach (['Assertion', 'NameID'] as $place) {
+                yield "{$name}, on {$place}" => [SamlCode::DecryptionFailed, self::encryptedAfter($cipher, static fn(DOMElement $assertion) => self::declareRelativeNamespace($assertion, $place))];
+            }
+        }
+    }
+
+    /**
+     * Canonicalization reports a relative namespace with a PHP warning,
+     * which many applications turn into an exception of their own.
+     *
+     * @param Closure(DateTimeImmutable): string $response
+     */
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('relativeNamespaces')]
+    public function aRelativeNamespaceIsRefusedWithoutAPhpWarning(SamlCode $code, Closure $response): void
+    {
+        $clock = new FixedClock();
+        $provider = self::provider($clock, new SecurityPolicy(blockCiphers: BlockCipher::cases()));
+        $message = $response($clock->now());
+        set_error_handler(static fn(int $severity, string $warning): never => throw new ErrorException($warning, 0, $severity));
+
+        try {
+            $refusal = Rejection::expect($code, static fn(): Login => $provider->acceptLogin($message, null, new PendingRequest(Idp::REQUEST, $clock->now())));
+        } finally {
+            restore_error_handler();
+        }
+
+        self::assertNull($refusal->getPrevious());
+    }
+
+    private static function declareRelativeNamespace(DOMNode $root, string $localName): void
+    {
+        Dom::find($root, $localName)->setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:relative', 'relative');
     }
 
     private static function provider(FixedClock $clock, SecurityPolicy $policy = new SecurityPolicy()): ServiceProvider

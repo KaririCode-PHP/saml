@@ -13,6 +13,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   told the two apart. It matters when `blockCiphers` allows AES-CBC (ADR-008).
 - Before a decrypted assertion, only a well-formed XML declaration is skipped
   (ADR-008).
+- A message with a relative namespace URI is refused with a `SamlException`
+  where the application turns PHP warnings into exceptions; before, the
+  warning of the canonicalization left `acceptLogin()` as the application's
+  own exception.
+- The signature is verified before the digest of the content is computed. A
+  message that fails both is refused with SAML_4821 instead of SAML_4822.
 
 ### Fixed
 

@@ -77,8 +77,8 @@ readonly (`SpecConformanceTest`).
    (`SignatureVerifierTest`).
 4. The digest MUST be computed without comments over the element with its
    signature removed; the signature MUST verify with one of the configured
-   certificates; `ds:KeyInfo` MUST NOT be used (`SignatureVerifierTest`,
-   `InteropTest`).
+   certificates, before the digest is computed; `ds:KeyInfo` MUST NOT be used
+   (`SignatureVerifierTest`, `InteropTest`).
 5. The service provider signs with the same shape, SHA-256 as the digest
    ([ADR-002](../adr/ADR-002-a-strict-xml-signature-verifier.md)).
 

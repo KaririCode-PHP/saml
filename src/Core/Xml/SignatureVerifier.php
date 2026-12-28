@@ -6,6 +6,7 @@ namespace KaririCode\Saml\Core\Xml;
 
 use DOMElement;
 use DOMXPath;
+use KaririCode\Saml\Core\Quietly;
 use KaririCode\Saml\Enum\DigestAlgorithm;
 use KaririCode\Saml\Enum\SignatureAlgorithm;
 use KaririCode\Saml\Exception\AlgorithmNotAllowedException;
@@ -27,9 +28,10 @@ use KaririCode\Saml\ValueObject\Certificate;
  * once in the whole document; the enveloped-signature transform followed
  * by exclusive canonicalization; a digest and a signature algorithm from
  * the allowlists; no ds:Object. The key is one of the configured
- * certificates; ds:KeyInfo is never read. The caller then reads the very
- * element it passed, never a node found again by ID, which closes the
- * signature wrapping attacks (ADR-002).
+ * certificates; ds:KeyInfo is never read. The signature is checked first
+ * the digest only once it holds. The caller then reads the very element it
+ * passed, never a node found again by ID, which closes the signature
+ * wrapping attacks (ADR-002).
  *
  * Preconditions: non-empty allowlists and a non-empty list of trusted
  * certificates.
@@ -37,7 +39,7 @@ use KaririCode\Saml\ValueObject\Certificate;
  * Thread-safety: immutable; the element's document is not changed (the
  * digest is computed over a copy).
  *
- * Side effects: none.
+ * Side effects: none; PHP warnings of the canonicalization are silenced.
  *
  * Example:
  *
@@ -83,12 +85,13 @@ final readonly class SignatureVerifier
         [$signedInfo, $value] = $this->structure($signatures[0]);
         [$canonicalization, $prefixes, $algorithm, $reference] = $this->signedInfo($signedInfo);
         $id = $this->checkReference($element, $reference);
-        $this->checkDigest(element: $element, id: $id, reference: $reference);
-
-        $canonical = $signedInfo->C14N(exclusive: true, withComments: $canonicalization === Xml::EXC_C14N_COMMENTS, nsPrefixes: $prefixes);
+        $rules = $this->referenceRules($reference);
+        $canonical = self::canonical(element: $signedInfo, withComments: $canonicalization === Xml::EXC_C14N_COMMENTS, prefixes: $prefixes);
 
         foreach ($trusted as $certificate) {
-            if (is_string($canonical) && $certificate->verifies(data: $canonical, signature: $value, algorithm: $algorithm)) {
+            if ($canonical !== null && $certificate->verifies(data: $canonical, signature: $value, algorithm: $algorithm)) {
+                self::checkDigest($element, $id, ...$rules);
+
                 return true;
             }
         }
@@ -166,10 +169,9 @@ final readonly class SignatureVerifier
         return $id;
     }
 
-    private function checkDigest(DOMElement $element, string $id, DOMElement $reference): void
+    /** @param list<string>|null $prefixes */
+    private static function checkDigest(DOMElement $element, string $id, ?array $prefixes, DigestAlgorithm $digest, string $expected): void
     {
-        [$prefixes, $digest] = $this->referenceRules($reference);
-        $expected = self::base64(Xml::one(parent: $reference, namespace: Xml::DSIG, name: 'DigestValue'));
         $nodes = (new DOMXPath(clone Xml::document($element)))->query("//*[@ID='{$id}']");
         $target = $nodes === false ? null : $nodes->item(0);
 
@@ -183,18 +185,18 @@ final readonly class SignatureVerifier
 
         // A same-document reference drops comments before the transforms
         // (XML Signature 1.1 §4.4.3.3), whatever the transform is called.
-        $canonical = $target->C14N(exclusive: true, withComments: false, nsPrefixes: $prefixes);
+        $canonical = self::canonical(element: $target, withComments: false, prefixes: $prefixes);
 
-        if (!is_string($canonical) || !hash_equals($expected, hash($digest->hash(), $canonical, true))) {
+        if ($canonical === null || !hash_equals($expected, hash($digest->hash(), $canonical, true))) {
             throw DigestMismatchException::changedAfterSigning();
         }
     }
 
     /**
      * Exactly the enveloped-signature transform, then exclusive
-     * canonicalization; a digest from the allowlist.
+     * canonicalization; a digest from the allowlist, and its value.
      *
-     * @return array{list<string>|null, DigestAlgorithm}
+     * @return array{list<string>|null, DigestAlgorithm, string}
      */
     private function referenceRules(DOMElement $reference): array
     {
@@ -213,7 +215,7 @@ final readonly class SignatureVerifier
             throw AlgorithmNotAllowedException::digestAlgorithm($method->getAttribute('Algorithm'));
         }
 
-        return [$prefixes, $digest];
+        return [$prefixes, $digest, self::base64(Xml::one(parent: $reference, namespace: Xml::DSIG, name: 'DigestValue'))];
     }
 
     /**
@@ -244,6 +246,19 @@ final readonly class SignatureVerifier
         $prefixes = preg_split('/\s+/', $inclusive->getAttribute('PrefixList'), -1, PREG_SPLIT_NO_EMPTY);
 
         return [$algorithm, $prefixes === false || $prefixes === [] ? null : $prefixes];
+    }
+
+    /**
+     * The exclusive canonical form, or null when it has none: libxml
+     * reports a relative namespace with a warning as well.
+     *
+     * @param list<string>|null $prefixes
+     */
+    private static function canonical(DOMElement $element, bool $withComments, ?array $prefixes): ?string
+    {
+        $canonical = Quietly::run(static fn(): string|false => $element->C14N(exclusive: true, withComments: $withComments, nsPrefixes: $prefixes));
+
+        return $canonical === false ? null : $canonical;
     }
 
     private static function base64(DOMElement $element): string
