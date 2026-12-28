@@ -14,6 +14,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Before a decrypted assertion, only a well-formed XML declaration is skipped
   (ADR-008).
 
+### Fixed
+
+- `MetadataReader` reads `WantAuthnRequestsSigned="1"` as true; before, such an
+  identity provider got unsigned requests.
+- `IdentityProviderSettings` names `singleLogoutResponseUrl` when that URL is
+  not absolute, instead of `singleLogoutServiceUrl`.
+
 ### Dependencies
 
 - Accept published Exception 3.x alongside the existing 2.x range.

@@ -58,6 +58,27 @@ final class MetadataTest extends TestCase
         self::assertFalse($settings->wantAuthnRequestsSigned);
     }
 
+    /** @return iterable<string, array{string, bool}> */
+    public static function booleans(): iterable
+    {
+        yield 'true' => ['true', true];
+        yield 'one' => ['1', true];
+        yield 'white space around, which xs:boolean collapses' => [' 1 ', true];
+        yield 'false' => ['false', false];
+        yield 'zero' => ['0', false];
+        yield 'upper case, which is no xs:boolean' => ['TRUE', false];
+        yield 'empty' => ['', false];
+    }
+
+    #[Test]
+    #[DataProvider('booleans')]
+    public function theWishForSignedRequestsIsAnXmlBoolean(string $value, bool $wanted): void
+    {
+        $xml = self::idp(wants: ' WantAuthnRequestsSigned="' . $value . '"');
+
+        self::assertSame($wanted, (new MetadataReader())->identityProvider($xml)->wantAuthnRequestsSigned);
+    }
+
     #[Test]
     public function oneEntityIsChosenFromAnAggregate(): void
     {

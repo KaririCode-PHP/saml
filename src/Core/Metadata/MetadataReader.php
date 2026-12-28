@@ -101,7 +101,7 @@ final readonly class MetadataReader
             singleSignOnBinding: $redirect === null ? Binding::HttpPost : Binding::HttpRedirect,
             singleLogoutServiceUrl: self::location(descriptor: $descriptor, service: 'SingleLogoutService', binding: Binding::HttpRedirect),
             singleLogoutResponseUrl: self::location(descriptor: $descriptor, service: 'SingleLogoutService', binding: Binding::HttpRedirect, attribute: 'ResponseLocation'),
-            wantAuthnRequestsSigned: $descriptor->getAttribute('WantAuthnRequestsSigned') === 'true',
+            wantAuthnRequestsSigned: in_array(needle: trim($descriptor->getAttribute('WantAuthnRequestsSigned')), haystack: ['true', '1'], strict: true),
         );
     }
 

@@ -72,9 +72,9 @@ final readonly class IdentityProviderSettings
 
         Url::absolute($singleSignOnServiceUrl, 'singleSignOnServiceUrl');
 
-        foreach ([$singleLogoutServiceUrl, $singleLogoutResponseUrl] as $url) {
+        foreach (['singleLogoutServiceUrl' => $singleLogoutServiceUrl, 'singleLogoutResponseUrl' => $singleLogoutResponseUrl] as $setting => $url) {
             if ($url !== null) {
-                Url::absolute($url, 'singleLogoutServiceUrl');
+                Url::absolute($url, $setting);
             }
         }
 
