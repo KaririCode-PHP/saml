@@ -83,7 +83,7 @@ once. Each refusal is an exception with its own code.
 | PHP | 8.4 or later |
 | ext-dom, ext-libxml, ext-openssl, ext-zlib | bundled with PHP |
 | kariricode/contract | ^2.16 |
-| kariricode/exception | ^2.1.13 |
+| kariricode/exception | ^2.1.13 or ^3.0 |
 | psr/clock | ^1.0 |
 
 ## Installation
@@ -414,7 +414,7 @@ browser ◀─ acceptLogin(SAMLResponse) ◀── HTTP-POST ◀─┘
              ├─ AssertionDecrypter ─▶ RSA-OAEP + AES-GCM
              ├─ the profile rules ─▶ destination, issuer, status, bearer, time, audience
              └─ ReplayCache ─▶ Login
-kariricode/exception ^2.1.13   family bases · SAML 4800–4899
+kariricode/exception ^2.1.13 or ^3.0   family bases · SAML 4800–4899
 ```
 
 The package reads strings — the form field, the raw query string — so it
