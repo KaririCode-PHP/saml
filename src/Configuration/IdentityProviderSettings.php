@@ -14,7 +14,8 @@ use KaririCode\Saml\ValueObject\Certificate;
 // ─────────────────────────────────────────────────────────────────────
 
 /**
- * Its entity ID, where requests go, and the certificates whose keys alone
+ * Describes the identity provider your application trusts: its entity ID,
+ * where requests go, and the certificates whose keys alone
  * may sign what it sends: a key named in a message's ds:KeyInfo is never
  * used (ASVS 5.0 V9.1.3). More than one certificate lets the identity
  * provider roll its key over. MetadataReader builds these settings from

@@ -11,6 +11,7 @@ use KaririCode\Saml\Enum\Binding;
 // ─────────────────────────────────────────────────────────────────────
 
 /**
+ * Takes the browser to the identity provider with a request or an answer.
  * With HTTP-Redirect, send the browser to $url (303 See Other); with
  * HTTP-POST, answer with html(), a page whose form posts $fields to $url
  * by itself, and shows a button when the script cannot run. When the

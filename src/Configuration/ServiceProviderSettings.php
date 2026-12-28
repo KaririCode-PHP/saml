@@ -14,7 +14,8 @@ use KaririCode\Saml\ValueObject\Credential;
 // ─────────────────────────────────────────────────────────────────────
 
 /**
- * The entity ID the identity provider knows the service provider by, the
+ * Describes your application to the identity provider, and what it accepts
+ * from it: the entity ID the service provider is known by, the
  * assertion consumer service URL (HTTP-POST), the single logout service
  * URL (HTTP-Redirect), the credential that signs requests, and the
  * credentials encrypted assertions may be addressed to; more than one

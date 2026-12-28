@@ -11,6 +11,7 @@ use DateTimeImmutable;
 // ─────────────────────────────────────────────────────────────────────
 
 /**
+ * Who signed in, and what the identity provider states about that person.
  * Built only after the signature, the decryption, every rule of the Web
  * Browser SSO profile and the replay check passed. Keep the NameID and the
  * session index to send a logout request later; end the local session no

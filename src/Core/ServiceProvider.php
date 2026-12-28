@@ -34,7 +34,8 @@ use Psr\Clock\ClockInterface;
 // ─────────────────────────────────────────────────────────────────────
 
 /**
- * The one entry point of the package. login() builds the AuthnRequest
+ * Signs the users of your application in and out through a company's SAML
+ * 2.0 identity provider. login() builds the AuthnRequest
  * over the identity provider's binding; acceptLogin() reads the
  * samlp:Response posted to the assertion consumer service and returns the
  * Login, or throws; logout(), acceptLogoutResponse(), acceptLogoutRequest()

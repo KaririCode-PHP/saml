@@ -14,7 +14,8 @@ use KaririCode\Saml\Exception\InvalidSettingException;
 // ─────────────────────────────────────────────────────────────────────
 
 /**
- * The allowlists of algorithms (ASVS 5.0 V9.1.2), the clock skew allowed
+ * Sets how strictly the messages of the identity provider are checked: the
+ * allowlists of algorithms (ASVS 5.0 V9.1.2), the clock skew allowed
  * around every validity window, the size limit of a message, and three
  * choices of the profile: whether the assertion itself must be signed
  * (the default, as SAML profiles §4.1.4.5 asks for the POST binding),

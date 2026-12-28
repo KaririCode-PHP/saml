@@ -9,7 +9,8 @@ namespace KaririCode\Saml\ValueObject;
 // ─────────────────────────────────────────────────────────────────────
 
 /**
- * The signature, the issuer, the Destination and the validity of the
+ * A sign-out the identity provider started and your application must carry
+ * out. The signature, the issuer, the Destination and the validity of the
  * request were checked. End the local sessions of $nameId — only those
  * with one of $sessionIndexes when the list is not empty — then answer
  * with ServiceProvider::logoutResponse().

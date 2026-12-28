@@ -11,6 +11,7 @@ use DateTimeImmutable;
 // ─────────────────────────────────────────────────────────────────────
 
 /**
+ * Ties the identity provider's answer to the request this browser started.
  * Keep it in the user's session between sending a request and reading
  * the answer: the answer must carry its ID in InResponseTo, so an answer
  * to someone else's request, or to no request, is refused (SAML profiles

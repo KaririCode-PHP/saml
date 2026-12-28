@@ -14,6 +14,7 @@ use Psr\Clock\ClockInterface;
 // ─────────────────────────────────────────────────────────────────────
 
 /**
+ * Remembers the assertions already used, in the memory of one process.
  * Enough for tests and for one long-running worker; under PHP-FPM every
  * request starts empty, so a production service provider needs a shared
  * ReplayCache. Expired IDs are dropped as new ones arrive. It is the one

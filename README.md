@@ -439,6 +439,7 @@ Implement `ReplayCache` on a store all servers share, with an atomic
 "add if absent":
 
 ```php
+// illustrative — needs ext-redis and a Redis server
 use KaririCode\Saml\Contract\ReplayCache;
 
 final class RedisReplayCache implements ReplayCache
@@ -504,6 +505,12 @@ echo $container->get(MetadataReader::class) instanceof MetadataReader ? 'bound' 
   the OAEP and MGF1 digest, which PHP 8.4's OpenSSL binding decrypts.
 - RSA keys of at least 2048 bits and ECDSA on P-256, P-384 or P-521.
 - Metadata is read, not verified: its trust comes from how you obtain it.
+- A logout request is not recorded as used: the same signed request is
+  accepted again until its `NotOnOrAfter`, or without end when it has none.
+- If you allow AES-CBC, answer every refused login with the same page: a
+  failed decryption (SAML_4827) and a failed signature (SAML_4820 to
+  SAML_4822) have different codes, and showing which one happened can help an
+  attacker decrypt a captured assertion.
 
 [SPEC-001 §10](docs/spec/SPEC-001-saml.md#10-known-limits) lists them with
 their reasons.

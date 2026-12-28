@@ -19,7 +19,8 @@ use KaririCode\Saml\ValueObject\Certificate;
 // ─────────────────────────────────────────────────────────────────────
 
 /**
- * Reads one md:EntityDescriptor, alone or inside md:EntitiesDescriptor,
+ * Turns the metadata a company sends into the settings of its identity
+ * provider. Reads one md:EntityDescriptor, alone or inside md:EntitiesDescriptor,
  * and from its md:IDPSSODescriptor for SAML 2.0: the single sign-on
  * service (HTTP-Redirect preferred, then HTTP-POST), the single logout
  * service over HTTP-Redirect, WantAuthnRequestsSigned, and every
