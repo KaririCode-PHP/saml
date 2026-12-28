@@ -84,13 +84,13 @@ final readonly class SignatureVerifier
 
         [$signedInfo, $value] = $this->structure($signatures[0]);
         [$canonicalization, $prefixes, $algorithm, $reference] = $this->signedInfo($signedInfo);
-        $id = $this->checkReference($element, $reference);
+        self::checkReference($element, $reference);
         $rules = $this->referenceRules($reference);
         $canonical = self::canonical(element: $signedInfo, withComments: $canonicalization === Xml::EXC_C14N_COMMENTS, prefixes: $prefixes);
 
         foreach ($trusted as $certificate) {
             if ($canonical !== null && $certificate->verifies(data: $canonical, signature: $value, algorithm: $algorithm)) {
-                self::checkDigest($element, $id, ...$rules);
+                self::checkDigest($element, ...$rules);
 
                 return true;
             }
@@ -152,7 +152,7 @@ final readonly class SignatureVerifier
         return [$canonicalization, $prefixes, $algorithm, Xml::one(parent: $signedInfo, namespace: Xml::DSIG, name: 'Reference')];
     }
 
-    private function checkReference(DOMElement $element, DOMElement $reference): string
+    private static function checkReference(DOMElement $element, DOMElement $reference): void
     {
         $id = $element->getAttribute('ID');
 
@@ -165,14 +165,16 @@ final readonly class SignatureVerifier
         if ($matches === false || $matches->length !== 1) {
             throw DuplicateIdException::onSeveralElements($id);
         }
-
-        return $id;
     }
 
-    /** @param list<string>|null $prefixes */
-    private static function checkDigest(DOMElement $element, string $id, ?array $prefixes, DigestAlgorithm $digest, string $expected): void
+    /**
+     * The ID of $element was checked to be a name and unique (checkReference()).
+     *
+     * @param list<string>|null $prefixes
+     */
+    private static function checkDigest(DOMElement $element, ?array $prefixes, DigestAlgorithm $digest, string $expected): void
     {
-        $nodes = (new DOMXPath(clone Xml::document($element)))->query("//*[@ID='{$id}']");
+        $nodes = (new DOMXPath(clone Xml::document($element)))->query("//*[@ID='{$element->getAttribute('ID')}']");
         $target = $nodes === false ? null : $nodes->item(0);
 
         if (!$target instanceof DOMElement) {
