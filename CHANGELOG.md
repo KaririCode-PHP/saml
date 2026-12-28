@@ -19,6 +19,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   own exception.
 - The signature is verified before the digest of the content is computed. A
   message that fails both is refused with SAML_4821 instead of SAML_4822.
+- The replay cache keeps an assertion until the last of its bearer
+  confirmations ends; before, one with several confirmations could be used
+  again after the first ended.
 
 ### Fixed
 

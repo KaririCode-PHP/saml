@@ -312,6 +312,20 @@ final class LoginResponseTest extends TestCase
         $open = Idp::response($clock->now(), assertion: Dom::all(Dom::attribute('Assertion', 'ID', '_assertion3'), Dom::attribute('Conditions', 'NotOnOrAfter', null)));
         $provider->acceptLogin($open, null, $pending);
         self::assertSame('2026-12-17T10:07:00Z', Instant::format($cache->consumed['_assertion3']));
+
+        $confirmation = static fn(string $id, string $recipient, string $end): Closure => Dom::all(
+            Dom::attribute('Assertion', 'ID', $id),
+            Dom::attribute('Conditions', 'NotOnOrAfter', null),
+            Dom::append('Subject', '<saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"><saml:SubjectConfirmationData Recipient="' . $recipient . '" NotOnOrAfter="' . $end . '" InResponseTo="' . Idp::REQUEST . '"/></saml:SubjectConfirmation>'),
+        );
+        $provider->acceptLogin(Idp::response($clock->now(), assertion: $confirmation('_assertion4', Idp::ACS, '2026-12-17T11:00:00Z')), null, $pending);
+        self::assertSame('2026-12-17T11:02:00Z', Instant::format($cache->consumed['_assertion4']), 'the second confirmation lives longer');
+
+        $provider->acceptLogin(Idp::response($clock->now(), assertion: $confirmation('_assertion5', Idp::ACS, '2026-12-17T10:01:00Z')), null, $pending);
+        self::assertSame('2026-12-17T10:07:00Z', Instant::format($cache->consumed['_assertion5']), 'the first confirmation lives longer');
+
+        $provider->acceptLogin(Idp::response($clock->now(), assertion: $confirmation('_assertion6', 'https://other.example/acs', '2026-12-17T11:00:00Z')), null, $pending);
+        self::assertSame('2026-12-17T10:07:00Z', Instant::format($cache->consumed['_assertion6']), 'the second confirmation is for somebody else');
     }
 
     #[Test]
