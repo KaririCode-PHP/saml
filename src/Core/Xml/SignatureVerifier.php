@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Saml\Core\Xml;
 
+use DOMDocument;
 use DOMElement;
 use DOMXPath;
 use KaririCode\Saml\Core\Quietly;
@@ -31,7 +32,8 @@ use KaririCode\Saml\ValueObject\Certificate;
  * certificates; ds:KeyInfo is never read. The signature is checked first,
  * the digest only once it holds. The caller then reads the very element it
  * passed, never a node found again by ID, which closes the signature
- * wrapping attacks (ADR-002).
+ * wrapping attacks (ADR-002). A message with more namespaces than the
+ * limits below is refused before its first canonicalization.
  *
  * Preconditions: non-empty allowlists and a non-empty list of trusted
  * certificates.
@@ -54,6 +56,15 @@ use KaririCode\Saml\ValueObject\Certificate;
 final readonly class SignatureVerifier
 {
     private const string ID = '/\A[A-Za-z_][A-Za-z0-9._-]{0,255}\z/';
+
+    /** The most prefixes in one PrefixList; identity providers name fewer than ten. */
+    private const int MAX_PREFIXES = 16;
+
+    /** The most namespace declarations on the way from the root to an element. */
+    private const int MAX_NAMESPACES = 64;
+
+    /** Text, then one comment, CDATA section, processing instruction or tag; a tag gives its slash and its attributes. */
+    private const string MARKUP = '~\G[^<]*+<(?:!--(?:[^-]++|-(?!->))*+-->|!\[CDATA\[(?:[^]]++|](?!]>))*+]]>|\?(?:[^?]++|\?(?!>))*+\?>|(/?)[^\s/>!?]++((?:[^"\'>]++|"[^"]*+"|\'[^\']*+\')*+)>)~';
 
     /**
      * @param list<SignatureAlgorithm> $signatureAlgorithms
@@ -86,6 +97,7 @@ final readonly class SignatureVerifier
         [$canonicalization, $prefixes, $algorithm, $reference] = $this->signedInfo($signedInfo);
         self::checkReference($element, $reference);
         $rules = $this->referenceRules($reference);
+        self::checkNamespaces(Xml::document($element));
         $canonical = self::canonical(element: $signedInfo, withComments: $canonicalization === Xml::EXC_C14N_COMMENTS, prefixes: $prefixes);
 
         foreach ($trusted as $certificate) {
@@ -150,6 +162,51 @@ final readonly class SignatureVerifier
         }
 
         return [$canonicalization, $prefixes, $algorithm, Xml::one(parent: $signedInfo, namespace: Xml::DSIG, name: 'Reference')];
+    }
+
+    /**
+     * For each element and each prefix of a PrefixList, a canonicalization
+     * walks the declarations up to the root, and the sender chooses all of
+     * them before any signature holds. The size limit bounds the elements;
+     * this limit and MAX_PREFIXES bound the rest. The declarations are
+     * counted in one pass over the text, since asking libxml for those in
+     * scope walks up to the root as well.
+     */
+    private static function checkNamespaces(DOMDocument $document): void
+    {
+        $xml = (string) $document->saveXML();
+        $offset = 0;
+        $count = 0;
+        $outer = [];
+
+        while (preg_match(self::MARKUP, $xml, $tag, 0, $offset) === 1) {
+            $offset += strlen($tag[0]);
+
+            if (!isset($tag[2])) {
+                continue;
+            }
+
+            if ($tag[1] === '/') {
+                $count = (int) array_pop($outer);
+
+                continue;
+            }
+
+            $declared = $count + (int) preg_match_all('/(?:"[^"]*+"|\'[^\']*+\')(*SKIP)(*FAIL)|\sxmlns[:=]/', $tag[2]);
+
+            if ($declared > self::MAX_NAMESPACES) {
+                throw MalformedSignatureException::tooManyNamespaces(self::MAX_NAMESPACES);
+            }
+
+            if (!str_ends_with($tag[2], '/')) {
+                $outer[] = $count;
+                $count = $declared;
+            }
+        }
+
+        if (strpos($xml, '<', $offset) !== false) {
+            throw MalformedSignatureException::tooManyNamespaces(self::MAX_NAMESPACES); // @codeCoverageIgnore PCRE gave up
+        }
     }
 
     private static function checkReference(DOMElement $element, DOMElement $reference): void
@@ -241,13 +298,21 @@ final readonly class SignatureVerifier
             }
         }
 
-        if ($inclusive === null) {
-            return [$algorithm, null];
-        }
+        return [$algorithm, $inclusive === null ? null : self::prefixes($inclusive)];
+    }
 
+    /**
+     * @return list<string>|null
+     */
+    private static function prefixes(DOMElement $inclusive): ?array
+    {
         $prefixes = preg_split('/\s+/', $inclusive->getAttribute('PrefixList'), -1, PREG_SPLIT_NO_EMPTY);
 
-        return [$algorithm, $prefixes === false || $prefixes === [] ? null : $prefixes];
+        if ($prefixes === false || count($prefixes) > self::MAX_PREFIXES) {
+            throw MalformedSignatureException::tooManyPrefixes(self::MAX_PREFIXES);
+        }
+
+        return $prefixes === [] ? null : $prefixes;
     }
 
     /**

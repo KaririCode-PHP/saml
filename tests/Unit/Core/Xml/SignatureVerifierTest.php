@@ -239,6 +239,48 @@ final class SignatureVerifierTest extends TestCase
     }
 
     #[Test]
+    public function aSignatureVerifiesUpToTheNamespaceLimits(): void
+    {
+        $prefixes = self::prefixes(16);
+        $declaration = ' xmlns:p="u:1"';
+        $text = '<!-- a-b <a' . $declaration . '> --><![CDATA[ ]] > <a' . $declaration . '> ]]><?p ? > <a' . $declaration . '> ?>';
+        $attribute = '<a title=" xmlns:p=\'u:1\' xmlns:q=" lang="\'"/>';
+        $siblings = '<a' . $declaration . '/><a' . $declaration . '>x</a>';
+
+        self::assertTrue(self::verifier()->verify(self::signed('v', ['signedInfoPrefixes' => $prefixes, 'transformPrefixes' => $prefixes]), [Idp::certificate()]));
+        self::assertTrue(self::verifier()->verify(self::signed(self::nested(61)), [Idp::certificate()]), 'the assertion itself declares three');
+        self::assertTrue(self::verifier()->verify(self::signed(str_repeat($text . $attribute . $siblings, 65)), [Idp::certificate()]), 'only the way to one element counts');
+    }
+
+    /** @return iterable<string, array{string, array{signedInfoPrefixes?: list<string>, transformPrefixes?: list<string>}, string}> */
+    public static function namespacesOverTheLimits(): iterable
+    {
+        $prefixes = 'an InclusiveNamespaces names more than 16 prefixes.';
+        $declarations = 'an element has more than 64 namespace declarations between itself and the root.';
+
+        yield 'prefixes for the signed info' => ['v', ['signedInfoPrefixes' => self::prefixes(17)], $prefixes];
+        yield 'prefixes for the content' => ['v', ['transformPrefixes' => self::prefixes(17)], $prefixes];
+        yield 'one prefix declared again by each nested element' => [self::nested(62), [], $declarations];
+        yield 'declarations of one element' => ['<a xmlns:' . implode('="u:1" xmlns:', self::prefixes(62)) . '="u:1"/>', [], $declarations];
+    }
+
+    /**
+     * Whoever sends a message chooses its namespaces, and a canonicalization
+     * walks through them before any signature holds.
+     *
+     * @param array{signedInfoPrefixes?: list<string>, transformPrefixes?: list<string>} $options
+     */
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('namespacesOverTheLimits')]
+    public function moreNamespacesThanTheLimitsAreRefused(string $content, array $options, string $reason): void
+    {
+        $element = self::signed($content, $options);
+
+        self::assertSame('[SAML_4826] The signature is malformed: ' . $reason, Rejection::expect(SamlCode::MalformedSignature, static fn(): bool => self::verifier()->verify($element, [Idp::certificate()]))->getMessage());
+    }
+
+    #[Test]
     #[Group('fail-closed')]
     public function theAlgorithmsAreThoseOfThePolicy(): void
     {
@@ -292,6 +334,26 @@ final class SignatureVerifierTest extends TestCase
         Forge::sign($element, ['digestValue' => '!!']);
 
         self::assertSame('[SAML_4826] The signature is malformed: ds:DigestValue is not base64.', Rejection::expect(SamlCode::MalformedSignature, static fn(): bool => self::verifier()->verify($element, [Idp::certificate()]))->getMessage());
+    }
+
+    /** @return list<string> */
+    private static function prefixes(int $count): array
+    {
+        return array_map(static fn(int $index): string => 'n' . $index, range(1, $count));
+    }
+
+    private static function nested(int $depth): string
+    {
+        return str_repeat('<a xmlns:p="u:1">', $depth) . str_repeat('</a>', $depth);
+    }
+
+    /** @param array{signedInfoPrefixes?: list<string>, transformPrefixes?: list<string>} $options */
+    private static function signed(string $content, array $options = []): DOMElement
+    {
+        $element = self::load(str_replace('>v<', '>' . $content . '<', self::ASSERTION));
+        Forge::sign($element, $options);
+
+        return $element;
     }
 
     /** @return Closure(DOMElement): mixed */

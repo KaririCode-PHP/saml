@@ -595,7 +595,7 @@ takes the failures of a message that cannot be read,
 | SAML_4823 | `AlgorithmNotAllowed` | `AlgorithmNotAllowedException` (Unauthenticated) | `signatureAlgorithm`, `digestAlgorithm`, `canonicalization`, `transformChain`, `encryptedDataType`, `encryptionAlgorithm`, `keyTransport` | an algorithm or transform outside the allowlist |
 | SAML_4824 | `ReferenceMismatch` | `ReferenceMismatchException` (Unauthenticated) | `notTheSignedElement` | the signature references something else |
 | SAML_4825 | `DuplicateId` | `DuplicateIdException` (Unauthenticated) | `onSeveralElements` | the ID appears twice |
-| SAML_4826 | `MalformedSignature` | `MalformedSignatureException` (Unauthenticated) | `severalSignatures`, `signatureChildren`, `signedInfoChildren`, `inclusiveNamespacesOnly`, `notBase64`, `ecdsaLength`, `ecdsaNotDer` | the signature's structure |
+| SAML_4826 | `MalformedSignature` | `MalformedSignatureException` (Unauthenticated) | `severalSignatures`, `signatureChildren`, `signedInfoChildren`, `inclusiveNamespacesOnly`, `tooManyPrefixes`, `tooManyNamespaces`, `notBase64`, `ecdsaLength`, `ecdsaNotDer` | the signature's structure |
 | SAML_4827 | `DecryptionFailed` | `DecryptionFailedException` (Unauthenticated) | `couldNotDecrypt` | the encrypted assertion does not decrypt, or its signature is missing or does not hold |
 | SAML_4828 | `EncryptionRequired` | `EncryptionRequiredException` (Unauthenticated) | `inTheClear` | a plain assertion when encryption is required |
 | SAML_4850 | `StatusNotSuccess` | `StatusNotSuccessException` (Unauthenticated) | `answered` | the identity provider did not succeed; `$e->statusCodes`, `$e->statusMessage` |

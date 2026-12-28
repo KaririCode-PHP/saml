@@ -79,7 +79,11 @@ readonly (`SpecConformanceTest`).
    signature removed; the signature MUST verify with one of the configured
    certificates, before the digest is computed; `ds:KeyInfo` MUST NOT be used
    (`SignatureVerifierTest`, `InteropTest`).
-5. The service provider signs with the same shape, SHA-256 as the digest
+5. A `PrefixList` MUST NOT name more than 16 prefixes, and no element may
+   have more than 64 namespace declarations between itself and the root;
+   both MUST be checked before the first canonicalization
+   (`SignatureVerifierTest`).
+6. The service provider signs with the same shape, SHA-256 as the digest
    ([ADR-002](../adr/ADR-002-a-strict-xml-signature-verifier.md)).
 
 ## 5. Encrypted assertions

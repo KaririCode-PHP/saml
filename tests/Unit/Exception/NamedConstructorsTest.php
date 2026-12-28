@@ -342,6 +342,20 @@ final class NamedConstructorsTest extends TestCase
                 [],
                 false,
             ],
+            'MalformedSignatureException::tooManyPrefixes' => [
+                static fn(): SamlException => MalformedSignatureException::tooManyPrefixes(16),
+                SamlCode::MalformedSignature,
+                '[SAML_4826] The signature is malformed: an InclusiveNamespaces names more than 16 prefixes.',
+                [],
+                false,
+            ],
+            'MalformedSignatureException::tooManyNamespaces' => [
+                static fn(): SamlException => MalformedSignatureException::tooManyNamespaces(64),
+                SamlCode::MalformedSignature,
+                '[SAML_4826] The signature is malformed: an element has more than 64 namespace declarations between itself and the root.',
+                [],
+                false,
+            ],
             'MalformedSignatureException::notBase64' => [
                 static fn(): SamlException => MalformedSignatureException::notBase64(element: 'element-notBase64'),
                 SamlCode::MalformedSignature,

@@ -1,6 +1,6 @@
 # ADR-002 — A Strict XML Signature Verifier
 
-**Status:** Accepted
+**Status:** Accepted; the namespace limits were added in 2.1.0
 **Date:** 2026-12-17
 
 ## Context
@@ -47,6 +47,13 @@ specification allows:
   SHA-256 or SHA-512, each from the `SecurityPolicy` allowlist; SHA-1 is not
   in the enumerations at all. ECDSA values are `r || s` as XML Signature 1.1
   §6.4.3 carries them.
+- A `PrefixList` names at most 16 prefixes, and at most 64 namespace
+  declarations lie between the root and any element, repeated ones included;
+  both are checked before the first canonicalization. Its time grows with
+  the product of the elements, those declarations and the prefixes, and the
+  sender chooses all three before any signature holds; the size limit of the
+  message bounds the elements. Identity providers name fewer than ten
+  prefixes.
 - The digest is computed over a copy of the document with the signature
   removed, without comments, as XML Signature 1.1 §4.4.3.3 requires for a
   same-document reference. A comment therefore neither breaks a signature

@@ -8,6 +8,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- The namespaces of a signed message have a limit: 16 prefixes in a
+  `PrefixList`, and 64 namespace declarations between the root and any
+  element. A message with more is refused with `MalformedSignatureException`
+  (SAML_4826) before its first canonicalization. Without the limit, anyone
+  could send a message that kept a PHP process busy for a long time, so update
+  soon. Identity providers stay far below both numbers (ADR-002).
 - An encrypted assertion whose signature is missing, malformed or wrong is now
   refused with `DecryptionFailedException` (SAML_4827), the same answer as for
   one that does not decrypt. Before, it had the code of its own rule
@@ -25,7 +31,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   message that fails both is refused with SAML_4821 instead of SAML_4822.
 - The replay cache keeps an assertion until the last of its bearer
   confirmations ends; before, one with several confirmations could be used
-  again after the first ended.
+  again after the first ended. All bearer confirmations for your service are
+  read now, so a malformed one after a valid one refuses the login (SAML_4805,
+  SAML_4811).
 
 ### Fixed
 

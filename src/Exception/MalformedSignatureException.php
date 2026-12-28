@@ -104,6 +104,16 @@ final class MalformedSignatureException extends UnauthenticatedException impleme
         return new self('The signature is malformed: a canonicalization method holds only InclusiveNamespaces.');
     }
 
+    public static function tooManyPrefixes(int $limit): self
+    {
+        return new self("The signature is malformed: an InclusiveNamespaces names more than {$limit} prefixes.");
+    }
+
+    public static function tooManyNamespaces(int $limit): self
+    {
+        return new self("The signature is malformed: an element has more than {$limit} namespace declarations between itself and the root.");
+    }
+
     public static function notBase64(string $element): self
     {
         $failure = new self("The signature is malformed: {$element} is not base64.");
