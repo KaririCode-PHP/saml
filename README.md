@@ -716,7 +716,7 @@ install, and `require-dev` is empty.
 composer install    # the runtime, from composer.lock
 kcode init          # the toolchain pinned in devkit.php, into .kcode/
 composer check      # every gate CI runs, in order
-composer security   # validate, audit of both locks, secret scan
+composer security   # validate, audit of both locks, secret scan, fail-closed tests
 composer sbom       # CycloneDX 1.5 to sbom.cdx.json
 ```
 
@@ -730,7 +730,7 @@ composer sbom       # CycloneDX 1.5 to sbom.cdx.json
 | `test`, `test-unit`, `test-conformance` | `kcode test` | every suite, or one |
 | `mutation` | `kcode run infection` | MSI and covered MSI of at least 80%, over the unit suite |
 | `check` | the scripts above, in CI order | every gate |
-| `security` | `composer audit` of both locks, `kcode secret:scan` | advisories and secrets |
+| `security` | `composer audit` of both locks, `kcode secret:scan`, `kcode test --group=fail-closed` | advisories, secrets, and that hostile messages are refused |
 | `sbom` | `kcode sbom` | a CycloneDX 1.5 SBOM |
 | `assure` | `kcode assure` | the gates of `check` and the dependency audit, as one decision |
 

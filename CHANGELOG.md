@@ -30,6 +30,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Adopt signed and attested KaririCode DevKit 1.14.0 and its first-party
   cognitive complexity rule, preserving the ceiling of 15 and unrelated
   locked packages.
+- The tests that refuse a hostile message form the group `fail-closed`, and
+  `composer security` runs it.
 
 ### Documentation
 

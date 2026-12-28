@@ -101,7 +101,7 @@ ECDSA keys.
   security library.
 - `composer.lock` is committed. `composer security` validates the manifest,
   audits the runtime lock and the toolchain lock (`.kcode/composer.lock`)
-  for advisories, and scans the tree for secrets.
+  for advisories, scans the tree for secrets and runs the `fail-closed` tests.
 - The tests make their private keys at run time; the repository holds
   certificates and signed fixtures only.
 - `composer sbom` writes a CycloneDX document; CI keeps it as a build

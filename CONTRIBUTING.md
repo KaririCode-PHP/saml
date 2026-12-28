@@ -6,12 +6,14 @@
 composer install     # from composer.lock: kariricode/exception, kariricode/contract, psr/clock
 kcode init           # install the toolchain pinned in devkit.php into .kcode/
 composer check       # cs-check, phpstan (max), psalm (1), complexity, perf-audit, the suites, mutation
-composer security    # audit of the runtime and the toolchain, secret scan
+composer security    # audit of the runtime and the toolchain, secret scan, fail-closed tests
 composer sbom        # CycloneDX 1.5 SBOM
 kcode assure --profile=fast   # while working: style, analysis, complexity, loop audit
 ```
 
 [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`) installs the tools and runs this repository's configs. Install, on PHP 8.4, the release that `.github/workflows/ci.yml` pins by version and SHA-256. Mutation testing needs pcov or Xdebug. `kcode assure --plan` prints the controls `devkit.php` selects for `kcode assure`.
+
+The tests of the group `fail-closed` give a hostile message to each control of SECURITY.md and check that it is refused; run them with `kcode test --group=fail-closed`.
 
 The suites need no service and no key file: `tests/Fixture/Keys` makes RSA and ECDSA key pairs and self-signed certificates at run time, `tests/Support/Idp` plays the identity provider, and `tests/Fixture/Interop` holds responses signed by signxml with their certificates only. Never commit a private key.
 

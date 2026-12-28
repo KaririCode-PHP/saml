@@ -23,6 +23,7 @@ use KaririCode\Saml\Tests\Support\Idp;
 use KaririCode\Saml\Tests\Support\Rejection;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -83,6 +84,7 @@ final class SignatureVerifierTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function theKeyInTheMessageIsIgnored(): void
     {
         $element = self::element();
@@ -212,6 +214,7 @@ final class SignatureVerifierTest extends TestCase
      * @param Closure(DOMElement): mixed $forge
      */
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('forgeries')]
     public function aForgedSignatureIsRefused(SamlCode $code, Closure $forge): void
     {
@@ -222,6 +225,7 @@ final class SignatureVerifierTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function theAlgorithmsAreThoseOfThePolicy(): void
     {
         $element = self::element();
@@ -267,6 +271,7 @@ final class SignatureVerifierTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aValueThatIsNoBase64IsNamed(): void
     {
         $element = self::element();

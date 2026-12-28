@@ -134,6 +134,7 @@ final class LoginResponseTest extends TestCase
      * @param Closure(DateTimeImmutable): string $response
      */
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('refusals')]
     public function theResponseIsRefused(SamlCode $code, Closure $response, SecurityPolicy $policy = new SecurityPolicy()): void
     {
@@ -244,6 +245,7 @@ final class LoginResponseTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function theStatusOfAFailedLoginIsKept(): void
     {
         $clock = new FixedClock();
@@ -258,6 +260,7 @@ final class LoginResponseTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function anUnsolicitedResponseIsAcceptedOnlyWhenThePolicyAllowsIt(): void
     {
         $clock = new FixedClock();
@@ -273,6 +276,7 @@ final class LoginResponseTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function anAssertionIsUsedOnceAndRememberedUntilItCanNoLongerBeAccepted(): void
     {
         $clock = new FixedClock();
@@ -375,6 +379,7 @@ final class LoginResponseTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aMessageOfAnotherKindIsNamedInTheRefusal(): void
     {
         $clock = new FixedClock();

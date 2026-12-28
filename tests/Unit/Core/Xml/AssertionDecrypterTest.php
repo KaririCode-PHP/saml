@@ -19,6 +19,7 @@ use KaririCode\Saml\Tests\Support\Rejection;
 use KaririCode\Saml\ValueObject\Credential;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -117,6 +118,7 @@ final class AssertionDecrypterTest extends TestCase
      * @param list<BlockCipher> $ciphers
      */
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('refusals')]
     public function theEncryptionIsRefusedBeforeAnyKeyIsUsed(SamlCode $code, string $cipher, array $options, array $ciphers = []): void
     {
@@ -159,6 +161,7 @@ final class AssertionDecrypterTest extends TestCase
      * @param list<Credential>|null $credentials
      */
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('failures')]
     public function everyFailureAfterTheAlgorithmCheckLooksTheSame(string $cipher, array $options, ?array $credentials = null): void
     {
@@ -171,6 +174,7 @@ final class AssertionDecrypterTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function anEncryptedAssertionMustHoldEncryptedData(): void
     {
         $document = new DOMDocument();

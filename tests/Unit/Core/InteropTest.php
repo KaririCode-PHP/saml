@@ -18,6 +18,7 @@ use KaririCode\Saml\ValueObject\Login;
 use KaririCode\Saml\ValueObject\PendingRequest;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -50,6 +51,7 @@ final class InteropTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('fixtures')]
     public function aResponseSignedBySignxmlIsRefusedOnceChanged(string $response, string $certificate): void
     {
