@@ -8,22 +8,26 @@
 [![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%202-blue)](SECURITY.md)
 [![Spec](https://img.shields.io/badge/Spec-4.8.1-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.8.1)
 
-A SAML 2.0 service provider for PHP 8.4: single sign-on over HTTP-Redirect and HTTP-POST, single logout, metadata, and a strict XML signature verifier and assertion decrypter on ext-dom and ext-openssl, with no XML security library.
+A SAML 2.0 service provider: single sign-on, single logout and metadata, on PHP's own XML and OpenSSL extensions.
 
-An application that signs its users in through a corporate identity
-provider — Microsoft Entra ID, Okta, Keycloak, Google Workspace, ADFS —
-receives a signed XML document through the browser and must decide whether
-to trust it. Most SAML vulnerabilities of the last decade live in that
-decision: signature wrapping, comments that cut a name in two, entities
-that read local files, algorithms an attacker picks. This package makes the
-decision narrowly: one signature form, one canonicalization, the keys you
-configured and nothing the message offers, the rules of the Web Browser SSO
-profile checked one by one, and a replay cache so an assertion is used
-once. Each refusal is an exception with its own code.
+Companies want their people to sign in to your application with the account
+they already have. Their identity provider, such as Microsoft Entra ID, Okta or
+Keycloak, then sends your application a signed XML document through the
+browser, and your application must decide whether to trust it. This library is
+your side of that exchange: it sends the user to the identity provider,
+checks what comes back, and gives you the user's name and attributes, or an
+exception that says which rule failed. With it you add company sign-in to a
+SaaS product or an intranet, map the company's groups to your roles, and end
+the session on both sides at logout.
+
+It reads and writes plain strings, so it works with any framework or none, and
+it needs no running service of its own. Behind PHP-FPM or on several servers it
+needs a store they share, to refuse a document that was already used.
 
 ## Contents
 
 - [Overview](#overview)
+- [Features](#features)
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Usage](#usage)
@@ -50,31 +54,72 @@ once. Each refusal is an exception with its own code.
 
 ## Overview
 
-- **One entry point.** `ServiceProvider` builds the AuthnRequest, reads the
-  samlp:Response posted to the assertion consumer service, runs single
-  logout and writes the service provider's metadata. It returns a `Login`
-  or throws ([ADR-001](docs/adr/ADR-001-a-service-provider-on-the-php-extensions.md)).
-- **A strict signature verifier.** An enveloped signature over the element
-  that carries it, by its ID, with exclusive canonicalization; the ID must be
-  unique in the document; RSA and ECDSA over SHA-256 or SHA-512 from an
-  allowlist; SHA-1, XPath, inclusive canonicalization and `ds:Object` are
-  refused; the key comes from your configuration, never from `ds:KeyInfo`
-  ([ADR-002](docs/adr/ADR-002-a-strict-xml-signature-verifier.md)).
-- **Decryption without an oracle.** RSA-OAEP for the key and AES-GCM for
-  the assertion; AES-CBC only when you allow it, and then only for a signed
-  assertion; every failure after the algorithm check is the same exception
-  with the same message ([ADR-003](docs/adr/ADR-003-assertion-decryption-without-an-oracle.md)).
-- **The profile, checked.** Destination, issuer, status, InResponseTo,
-  exactly one assertion in the whole document, a bearer confirmation for
-  this consumer service, the time window with a bounded clock skew, the
-  audience, the authentication statement, and a replay cache that keeps an
-  assertion ID as long as it could be accepted
+You describe two parties, your application (the *service provider*) and the
+company's *identity provider*, and call one object. `login()` gives the
+address or the form that takes the browser there; `acceptLogin()` reads the
+answer. The check is narrow on purpose: one form of signature, only the keys
+you configured, every rule of the Web Browser SSO profile, and each assertion
+accepted once.
+
+| You want to … | Use | See |
+|---|---|---|
+| sign users in through a company's identity provider | `login()` and `acceptLogin()` | [Usage](#usage) |
+| read the user's e-mail, name or groups | the attributes of the accepted login | [Accept the answer](#accept-the-answer) |
+| connect a new customer from the file its administrator sends | the metadata reader | [Metadata](#metadata) |
+| give that administrator a file to import | `metadata()` | [Metadata](#metadata) |
+| let users start from the company's portal | unsolicited responses, off by default | [The security policy](#the-security-policy) |
+| receive assertions encrypted for you | decryption credentials | [The security policy](#the-security-policy) |
+| sign the user out on both sides | single logout, started by either party | [Single logout](#single-logout) |
+
+What stays in your application: the user account, the session you start from
+the login, the routes, HTTPS, the storage of the private keys, and the store
+for used assertions. For passwords, second factors, tokens and sessions of
+your own, see
+[kariricode/authenticator](https://github.com/KaririCode-PHP/authenticator);
+for what the user may do,
+[kariricode/authorization](https://github.com/KaririCode-PHP/authorization).
+
+## Features
+
+- **Sign-in, both bindings.** The request goes out by HTTP-Redirect or by an
+  HTTP-POST form, signed when you or the identity provider ask for it; it can
+  force a new authentication or ask for a silent one. The answer comes in by
+  HTTP-POST ([Usage](#usage), [HTTP-POST requests](#http-post-requests)).
+- **The accepted login.** Subject, attributes with one or many values, session
+  index and end, and how the user authenticated
+  ([Accept the answer](#accept-the-answer)).
+- **Every rule of the profile.** Destination, issuer, status, the request it
+  answers, exactly one assertion in the document, bearer confirmation, time
+  window, audience and authentication statement
   ([ADR-004](docs/adr/ADR-004-the-web-browser-sso-profile-and-replay.md)).
-- **XML read defensively.** UTF-8 only, no document type declaration, no
-  entity, no network, a size limit before parsing and a bounded inflate for
-  HTTP-Redirect.
-- **Logout over HTTP-Redirect**, signed with RSA, both ways
-  ([ADR-005](docs/adr/ADR-005-bindings-and-single-logout.md)).
+- **Replay protection.** The ID of an assertion is kept for as long as it could
+  be accepted. An in-memory cache is included; a shared one is a class of yours
+  ([The replay cache](#the-replay-cache)).
+- **Strict signatures.** An enveloped signature over the element that carries
+  it, by an ID that is unique in the document, with exclusive canonicalization;
+  RSA or ECDSA over SHA-256 or SHA-512 from an allowlist. SHA-1, XPath and
+  inclusive canonicalization are refused, and the key never comes from the
+  message. List several certificates while the identity provider replaces its
+  key ([ADR-002](docs/adr/ADR-002-a-strict-xml-signature-verifier.md)).
+- **Encrypted assertions.** RSA-OAEP with AES-GCM; AES-CBC only when you allow
+  it, and then only for a signed assertion. Every failure to decrypt looks the
+  same ([ADR-003](docs/adr/ADR-003-assertion-decryption-without-an-oracle.md)).
+- **Defensive XML.** UTF-8 only, no document type, no entity, no network
+  access, and a size limit before parsing and while inflating
+  ([SPEC-001](docs/spec/SPEC-001-saml.md)).
+- **Single logout.** Started by your application or by the identity provider,
+  over HTTP-Redirect, always signed ([Single logout](#single-logout)).
+- **Metadata.** Writes yours, and turns the identity provider's, alone or from
+  a federation's list, into settings ([Metadata](#metadata)).
+- **Keys and certificates.** RSA and elliptic-curve keys from PEM; a weak key,
+  or one that is not of its certificate, is refused when it is loaded
+  ([ADR-001](docs/adr/ADR-001-a-service-provider-on-the-php-extensions.md)).
+- **One policy object.** Algorithms, clock skew, message size and the three
+  choices of the profile, with bounds
+  ([The security policy](#the-security-policy)).
+- **Container registration.** A service provider for a kariricode/contract
+  container ([Service provider](#service-provider)).
+- **Typed errors.** One class and one code for each refusal ([Errors](#errors)).
 
 ## Requirements
 
@@ -94,10 +139,83 @@ composer require kariricode/saml
 
 ## Usage
 
-Configure the two parties, send the browser to the identity provider, and
-read what it posts back. In production the keys and certificates come from
-files or a secret store; in the examples a demo identity provider makes
-them at run time.
+### Send the user to the identity provider
+
+Configure the two parties, then ask for the address. This file makes its own
+keys, so it runs as it is; in production yours come from files or a secret
+store, and the certificate of the identity provider from its metadata.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+require 'vendor/autoload.php';
+
+use KaririCode\Saml\Configuration\IdentityProviderSettings;
+use KaririCode\Saml\Configuration\ServiceProviderSettings;
+use KaririCode\Saml\Core\InMemoryReplayCache;
+use KaririCode\Saml\Core\ServiceProvider;
+use KaririCode\Saml\Core\SystemClock;
+use KaririCode\Saml\Exception\SamlException;
+use KaririCode\Saml\ValueObject\Certificate;
+use KaririCode\Saml\ValueObject\Credential;
+use KaririCode\Saml\ValueObject\PrivateKey;
+
+/** A private key and a self-signed certificate, in PEM. */
+function keyPair(string $name): array
+{
+    $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
+    $certificate = openssl_csr_sign(openssl_csr_new(['commonName' => $name], $key), null, $key, 30);
+    openssl_pkey_export($key, $keyPem);
+    openssl_x509_export($certificate, $certificatePem);
+
+    return [$keyPem, $certificatePem];
+}
+
+[$ourKey, $ourCertificate] = keyPair('sp.example');
+[, $theirCertificate] = keyPair('idp.example');
+
+$sp = new ServiceProvider(
+    sp: new ServiceProviderSettings(
+        entityId: 'https://sp.example/saml',
+        assertionConsumerServiceUrl: 'https://sp.example/saml/acs',
+        signingCredential: new Credential(PrivateKey::fromPem($ourKey), Certificate::fromPem($ourCertificate)),
+        signAuthnRequests: true,
+    ),
+    idp: new IdentityProviderSettings(
+        entityId: 'https://idp.example/saml',
+        singleSignOnServiceUrl: 'https://idp.example/sso',
+        signingCertificates: [Certificate::fromPem($theirCertificate)],
+    ),
+    replays: new InMemoryReplayCache(new SystemClock()),
+);
+
+// Redirect the browser to $message->url and keep $message->pending in the session.
+$message = $sp->login(relayState: '/orders/42');
+assert(str_starts_with($message->url, 'https://idp.example/sso?SAMLRequest='));
+assert($message->pending->relayState === '/orders/42');
+
+// The file the administrator of the identity provider imports.
+assert(str_contains($sp->metadata(), 'entityID="https://sp.example/saml"'));
+
+// What the identity provider did not sign is refused.
+try {
+    $sp->acceptLogin(base64_encode('<forged/>'), '/orders/42', $message->pending);
+    $refused = false;
+} catch (SamlException $e) {
+    $refused = true;
+}
+assert($refused);
+```
+
+### Accept the answer
+
+The identity provider posts `SAMLResponse` and `RelayState` to your assertion
+consumer service. In this and the following examples, `DemoIdentityProvider`
+and `DemoSetup` stand for it and for the setup above. They are fixtures of
+this repository ([tests/Documentation](tests/Documentation)), not of the
+package: replace them with your own settings and with the posted fields.
 
 ```php
 use KaririCode\Saml\Configuration\IdentityProviderSettings;
@@ -370,6 +488,13 @@ echo $container->get(MetadataReader::class) instanceof MetadataReader ? 'bound' 
 
 ## Limits
 
+- One `ServiceProvider` object trusts one identity provider. For one per
+  customer, build one object each and choose it before the login starts.
+- The package has no replay cache that several processes share: under PHP-FPM
+  the in-memory one refuses nothing, so write one before you go live
+  ([The replay cache](#the-replay-cache)).
+- The test suite reads responses signed by the signxml library and by its own
+  identity provider; no commercial identity provider is part of it.
 - Service provider only: no identity provider, no artifact binding, no
   SOAP, no ECP, no attribute queries, no NameID management.
 - Logout over HTTP-Redirect only, and Redirect signatures with RSA only.
@@ -399,10 +524,7 @@ their reasons.
 | `src/Contract` | 1 | `ReplayCache` |
 | `src/Provider` | 1 | `SamlServiceProvider` |
 
-Details: [docs/README.md](docs/README.md). Quality gates and measured
-results: [QD-V480](docs/quality/QD-V480-COMPLIANCE.md). Working on the
-package: [CONTRIBUTING.md](CONTRIBUTING.md). Security policy:
-[SECURITY.md](SECURITY.md).
+Details: [docs/README.md](docs/README.md).
 
 ## Ecosystem
 
@@ -546,10 +668,7 @@ a refused login are on `StatusNotSuccessException`
 
 ## Conformance
 
-This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and
-ASVS 5.0 level 2 (`composer.json`, `extra.kariricode`). Its quality record,
-measured on the CI run of the revision, is
-[QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md).
+This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 2 (`composer.json`, `extra.kariricode`). Its quality record is [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md).
 
 | Standard | Declared in `composer.json` |
 |---|---|
@@ -579,10 +698,10 @@ types of `Core\Binding`, `Core\Message`, `Core\Xml` and the helpers of
 
 ## Development
 
-The tools come from [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit)
-(`kcode`): `devkit.php` pins them, `devkit.lock` locks what they install,
-and they run the configs committed at the root; `require-dev` is empty.
-Install kcode 1.9.0 once, on PHP 8.4, then:
+The commands run on [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit):
+install once the `kcode` release that `.github/workflows/ci.yml` pins by
+version and SHA-256. `devkit.php` pins the tools, `devkit.lock` locks what they
+install, and `require-dev` is empty.
 
 ```bash
 composer install    # the runtime, from composer.lock

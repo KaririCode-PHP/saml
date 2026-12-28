@@ -11,7 +11,7 @@ composer sbom        # CycloneDX 1.5 SBOM
 kcode assure --profile=fast   # while working: style, analysis, complexity, loop audit
 ```
 
-[KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`) installs the tools and runs this repository's configs. Install 1.9.0 on PHP 8.4 and check it against its published SHA-256. Mutation testing needs pcov or Xdebug. `kcode assure --plan` prints the controls `devkit.php` selects for `kcode assure`.
+[KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`) installs the tools and runs this repository's configs. Install, on PHP 8.4, the release that `.github/workflows/ci.yml` pins by version and SHA-256. Mutation testing needs pcov or Xdebug. `kcode assure --plan` prints the controls `devkit.php` selects for `kcode assure`.
 
 The suites need no service and no key file: `tests/Fixture/Keys` makes RSA and ECDSA key pairs and self-signed certificates at run time, `tests/Support/Idp` plays the identity provider, and `tests/Fixture/Interop` holds responses signed by signxml with their certificates only. Never commit a private key.
 

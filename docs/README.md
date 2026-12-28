@@ -1,6 +1,6 @@
 # KaririCode\Saml — Documentation
 
-Where each decision about `kariricode/saml` 2.0.0 is written down, and how to verify it. The package follows KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 2, and builds on the PHP extensions and kariricode/exception.
+Where each decision about `kariricode/saml` 2.x is written down, and how to verify it. The package follows KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 2, and builds on the PHP extensions, kariricode/exception and kariricode/contract.
 
 ## Architecture
 
@@ -35,6 +35,7 @@ Where each decision about `kariricode/saml` 2.0.0 is written down, and how to ve
 | [SPEC-001](spec/SPEC-001-saml.md) | Normative behaviour: the types, reading, signatures, encryption, login, logout, metadata and the known limits |
 | [QD-V480](quality/QD-V480-COMPLIANCE.md) | Specification 4.8.1 gate evidence, with its status |
 | [QD-V460](quality/QD-V460-COMPLIANCE.md) | Specification 4.6.0 gate evidence, with its status |
+| [EXCEPTION-3-COMPATIBILITY](quality/EXCEPTION-3-COMPATIBILITY.md) | How the package was checked against kariricode/exception 3.x next to 2.x |
 | [SECURITY](../SECURITY.md) | How to report a vulnerability; the threat model and the ASVS map |
 
 ## ARFA 1.3 — declared level 1
