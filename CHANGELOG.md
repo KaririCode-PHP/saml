@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.1.0] — 2026-12-28
+
 ### Security
 
 - The namespaces of a signed message have a limit: 16 prefixes in a
@@ -45,16 +47,21 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `IdentityProviderSettings` names `singleLogoutResponseUrl` when that URL is
   not absolute, instead of `singleLogoutServiceUrl`.
 
-### Dependencies
-
-- Accept published Exception 3.x alongside the existing 2.x range.
-
 ### Changed
 
-- The quality gates run on KaririCode DevKit 1.14.0. Applications are not
+- **`kariricode/exception` ^3.0 is required.** 2.x is no longer accepted, because its support ends.
+  Exception 3.0 changes no class, family, code or message of the exceptions of this package. Only code that
+  uses `InvalidCodeBlockException`, `InvalidErrorCodeTableException` or `InvalidFailureException` of
+  `kariricode/exception` may have to change: 3.0 replaces the last two by six classes, and every one is
+  built by a named constructor. See its
+  [upgrade guide](https://github.com/KaririCode-PHP/exception/blob/main/UPGRADE.md#upgrading-from-2x-to-30).
+- The quality gates run on KaririCode DevKit 1.15.0. Applications are not
   affected.
 - The tests that refuse a hostile message form the group `fail-closed`, and
   `composer security` runs it.
+- The package declares KaririCode Specification 4.11.0 (`extra.kariricode.spec`), and its quality
+  record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md). CI runs the gates with
+  KaririCode DevKit 1.15.0, pinned by version and SHA-256.
 
 ### Documentation
 

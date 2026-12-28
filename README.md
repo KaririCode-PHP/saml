@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
 [![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%202-blue)](SECURITY.md)
-[![Spec](https://img.shields.io/badge/Spec-4.8.1-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.8.1)
+[![Spec](https://img.shields.io/badge/Spec-4.11.0-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.11.0)
 
 A SAML 2.0 service provider: single sign-on, single logout and metadata, on PHP's own XML and OpenSSL extensions.
 
@@ -130,7 +130,7 @@ for what the user may do,
 | PHP | 8.4 or later |
 | ext-dom, ext-libxml, ext-openssl, ext-zlib | bundled with PHP |
 | kariricode/contract | ^2.16 |
-| kariricode/exception | ^2.1.13 or ^3.0 |
+| kariricode/exception | ^3.0 |
 | psr/clock | ^1.0 |
 
 ## Installation
@@ -547,7 +547,7 @@ browser ◀─ acceptLogin(SAMLResponse) ◀── HTTP-POST ◀─┘
              ├─ AssertionDecrypter ─▶ RSA-OAEP + AES-GCM
              ├─ the profile rules ─▶ destination, issuer, status, bearer, time, audience
              └─ ReplayCache ─▶ Login
-kariricode/exception ^2.1.13 or ^3.0   family bases · SAML 4800–4899
+kariricode/exception ^3.0   family bases · SAML 4800–4899
 ```
 
 The package reads strings — the form field, the raw query string — so it
@@ -679,11 +679,11 @@ a refused login are on `StatusNotSuccessException`
 
 ## Conformance
 
-This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 2 (`composer.json`, `extra.kariricode`). Its quality record is [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md).
+This revision declares KaririCode Specification 4.11.0, ARFA 1.3 level 1 and ASVS 5.0 level 2 (`composer.json`, `extra.kariricode`). Its quality record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md).
 
 | Standard | Declared in `composer.json` |
 |---|---|
-| KaririCode Specification | 4.8.1 |
+| KaririCode Specification | 4.11.0 |
 | ARFA | 1.3, level 1 |
 | OWASP ASVS | 5.0, level 2 |
 | Error codes | SAML 4800–4899 |
@@ -701,7 +701,7 @@ identifiers ([SPEC-001 §1](docs/spec/SPEC-001-saml.md#1-scope)). The ASVS
 The 69 `@api` types are covered: within 2.x, a release does not remove or
 rename a type, a public method, a public property, a constant or an enum
 case, and does not change a signature in a way that breaks a caller
-(KaririCode Specification 4.8 §32.3). The promise also covers the codes of
+(KaririCode Specification 4.11.0 §32.3). The promise also covers the codes of
 `SamlCode` and the defaults of `SecurityPolicy`, which a release may only
 make stricter in a major version. Message texts are not part of it; the 19
 types of `Core\Binding`, `Core\Message`, `Core\Xml` and the helpers of
@@ -742,8 +742,9 @@ of this README with the demo identity provider of `tests/Documentation`.
 
 ## Documentation
 
-- [SPEC-001: kariricode/saml 2.0.0](docs/spec/SPEC-001-saml.md)
+- [SPEC-001: kariricode/saml 2.1.0](docs/spec/SPEC-001-saml.md)
 - [Architecture decision records](docs/adr) (8)
+- [QD-V4110-COMPLIANCE: kariricode/saml 2.1.0](docs/quality/QD-V4110-COMPLIANCE.md)
 - [QD-V480-COMPLIANCE: kariricode/saml](docs/quality/QD-V480-COMPLIANCE.md)
 - [QD-V460-COMPLIANCE: kariricode/saml](docs/quality/QD-V460-COMPLIANCE.md)
 - [KaririCode\Saml — Documentation](docs/README.md)

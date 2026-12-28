@@ -17,7 +17,7 @@ The tests of the group `fail-closed` give a hostile message to each control of S
 
 The suites need no service and no key file: `tests/Fixture/Keys` makes RSA and ECDSA key pairs and self-signed certificates at run time, `tests/Support/Idp` plays the identity provider, and `tests/Fixture/Interop` holds responses signed by signxml with their certificates only. Never commit a private key.
 
-## Code rules (KaririCode Specification 4.8.1)
+## Code rules (KaririCode Specification 4.11.0)
 
 - **Files.** `declare(strict_types=1)`, one type per file, PSR-4, PER Coding Style.
 - **Type docblocks.** Each states the domain role, its preconditions, thread-safety and side effects, a usage example and references (§17), and one tier of §32.3. The conformance suite checks the markers.

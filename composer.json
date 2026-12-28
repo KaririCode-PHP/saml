@@ -35,7 +35,7 @@
         "ext-openssl": "*",
         "ext-zlib": "*",
         "kariricode/contract": "^2.16",
-        "kariricode/exception": "^2.1.13 || ^3.0",
+        "kariricode/exception": "^3.0",
         "psr/clock": "^1.0"
     },
     "suggest": {
@@ -65,7 +65,7 @@
                 "version": "5.0",
                 "level": 2
             },
-            "spec": "4.8.1",
+            "spec": "4.11.0",
             "error-code-range": "SAML 4800–4899"
         },
         "branch-alias": {

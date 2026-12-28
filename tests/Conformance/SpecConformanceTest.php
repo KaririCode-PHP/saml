@@ -580,14 +580,14 @@ final class SpecConformanceTest extends TestCase
         $composer = self::composer();
 
         self::assertSame(
-            ['php' => '^8.4', 'ext-dom' => '*', 'ext-libxml' => '*', 'ext-openssl' => '*', 'ext-zlib' => '*', 'kariricode/contract' => '^2.16', 'kariricode/exception' => '^2.1.13 || ^3.0', 'psr/clock' => '^1.0'],
+            ['php' => '^8.4', 'ext-dom' => '*', 'ext-libxml' => '*', 'ext-openssl' => '*', 'ext-zlib' => '*', 'kariricode/contract' => '^2.16', 'kariricode/exception' => '^3.0', 'psr/clock' => '^1.0'],
             self::at($composer, 'require'),
             'ADR-001: XML, signatures, encryption and DEFLATE from the PHP extensions, time through PSR-20, the container provider of kariricode/contract, and the families and the SAML block of kariricode/exception 2.1.13 (ADR-006)',
         );
         // No QA tool in require-dev: the toolchain comes from devkit.php.
         self::assertNull(self::at($composer, 'require-dev'));
         self::assertSame(
-            ['arfa' => ['version' => '1.3', 'level' => 1], 'asvs' => ['version' => '5.0', 'level' => 2], 'spec' => '4.8.1', 'error-code-range' => 'SAML 4800–4899'],
+            ['arfa' => ['version' => '1.3', 'level' => 1], 'asvs' => ['version' => '5.0', 'level' => 2], 'spec' => '4.11.0', 'error-code-range' => 'SAML 4800–4899'],
             self::at($composer, 'extra', 'kariricode'),
             '§29.3 G4 and E-044',
         );

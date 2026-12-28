@@ -1,4 +1,10 @@
-# Exception 3 compatibility candidate
+# Exception 3 compatibility
+
+Historical record. From 2.1.0 on, the package requires `kariricode/exception` ^3.0 only.
+
+> This record was written while the change was prepared, on the revisions and versions it names.
+> It is history: version 2.1.0 carries the change, and [QD-V4110-COMPLIANCE](QD-V4110-COMPLIANCE.md) holds the
+> gates and the decisions of that release.
 
 The dependency range now accepts Exception 3.x alongside the existing
 2.x range. No runtime source or benchmark changed. The committed lock keeps

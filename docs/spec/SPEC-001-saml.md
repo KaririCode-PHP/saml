@@ -1,8 +1,8 @@
-# SPEC-001 — kariricode/saml 2.0.0
+# SPEC-001 — kariricode/saml 2.1.0
 
 **Status:** Accepted
 **Date:** 2026-12-18
-**Specification:** KaririCode Specification 4.8.1, ARFA 1.3 level 1
+**Specification:** KaririCode Specification 4.11.0, ARFA 1.3 level 1
 
 The normative behaviour of the package. "MUST" and "MUST NOT" are used as in
 RFC 2119; each rule names the test class that checks it.
@@ -196,4 +196,4 @@ an attacker nothing ([ADR-003](../adr/ADR-003-assertion-decryption-without-an-or
 `SpecConformanceTest`, `ProjectStructureTest`, `NamedArgumentsTest` and
 `CodeBlockRegistryTest` measure the rules of the Specification over the
 code; the quality record is
-[QD-V480-COMPLIANCE](../quality/QD-V480-COMPLIANCE.md).
+[QD-V4110-COMPLIANCE](../quality/QD-V4110-COMPLIANCE.md).
