@@ -32,8 +32,9 @@ use KaririCode\Saml\ValueObject\Certificate;
  * certificates; ds:KeyInfo is never read. The signature is checked first,
  * the digest only once it holds. The caller then reads the very element it
  * passed, never a node found again by ID, which closes the signature
- * wrapping attacks (ADR-002). A message with more namespaces than the
- * limits below is refused before its first canonicalization.
+ * wrapping attacks (ADR-002). A message with more namespaces, a longer
+ * PrefixList or a longer ds:SignedInfo than the limits below is refused
+ * before its first canonicalization.
  *
  * Preconditions: non-empty allowlists and a non-empty list of trusted
  * certificates.
@@ -60,8 +61,14 @@ final readonly class SignatureVerifier
     /** The most prefixes in one PrefixList; identity providers name fewer than ten. */
     private const int MAX_PREFIXES = 16;
 
+    /** The most bytes in one PrefixList; identity providers write fewer than a hundred. */
+    private const int MAX_PREFIX_LIST = 256;
+
     /** The most namespace declarations on the way from the root to an element. */
     private const int MAX_NAMESPACES = 64;
+
+    /** The most bytes of ds:SignedInfo; identity providers write about a thousand. */
+    private const int MAX_SIGNED_INFO = 8192;
 
     /** Text, then one comment, CDATA section, processing instruction or tag; a tag gives its slash and its attributes. */
     private const string MARKUP = '~\G[^<]*+<(?:!--(?:[^-]++|-(?!->))*+-->|!\[CDATA\[(?:[^]]++|](?!]>))*+]]>|\?(?:[^?]++|\?(?!>))*+\?>|(/?)[^\s/>!?]++((?:[^"\'>]++|"[^"]*+"|\'[^\']*+\')*+)>)~';
@@ -97,6 +104,7 @@ final readonly class SignatureVerifier
         [$canonicalization, $prefixes, $algorithm, $reference] = $this->signedInfo($signedInfo);
         self::checkReference($element, $reference);
         $rules = $this->referenceRules($reference);
+        self::checkSize($signedInfo);
         self::checkNamespaces(Xml::document($element));
         $canonical = self::canonical(element: $signedInfo, withComments: $canonicalization === Xml::EXC_C14N_COMMENTS, prefixes: $prefixes);
 
@@ -165,12 +173,25 @@ final readonly class SignatureVerifier
     }
 
     /**
-     * For each element and each prefix of a PrefixList, a canonicalization
-     * walks the declarations up to the root, and the sender chooses all of
-     * them before any signature holds. The size limit bounds the elements;
-     * this limit and MAX_PREFIXES bound the rest. The declarations are
-     * counted in one pass over the text, since asking libxml for those in
-     * scope walks up to the root as well.
+     * The cost of a canonicalization grows faster than the size of what it
+     * writes, and ds:SignedInfo is written before any signature holds: it
+     * stays small, however large the message may be.
+     */
+    private static function checkSize(DOMElement $signedInfo): void
+    {
+        if (strlen((string) Xml::document($signedInfo)->saveXML($signedInfo)) > self::MAX_SIGNED_INFO) {
+            throw MalformedSignatureException::tooLong('ds:SignedInfo', self::MAX_SIGNED_INFO);
+        }
+    }
+
+    /**
+     * For each element of the document and each prefix of a PrefixList, a
+     * canonicalization walks the declarations up to the root, and the sender
+     * chooses all of them before any signature holds. The size limit bounds
+     * the elements and the parser their depth; this limit, MAX_PREFIXES and
+     * MAX_PREFIX_LIST bound the rest. The declarations are counted in one
+     * pass over the text, since asking libxml for those in scope walks up to
+     * the root as well.
      */
     private static function checkNamespaces(DOMDocument $document): void
     {
@@ -306,7 +327,13 @@ final readonly class SignatureVerifier
      */
     private static function prefixes(DOMElement $inclusive): ?array
     {
-        $prefixes = preg_split('/\s+/', $inclusive->getAttribute('PrefixList'), -1, PREG_SPLIT_NO_EMPTY);
+        $list = $inclusive->getAttribute('PrefixList');
+
+        if (strlen($list) > self::MAX_PREFIX_LIST) {
+            throw MalformedSignatureException::tooLong('PrefixList', self::MAX_PREFIX_LIST);
+        }
+
+        $prefixes = preg_split('/\s+/', $list, -1, PREG_SPLIT_NO_EMPTY);
 
         if ($prefixes === false || count($prefixes) > self::MAX_PREFIXES) {
             throw MalformedSignatureException::tooManyPrefixes(self::MAX_PREFIXES);

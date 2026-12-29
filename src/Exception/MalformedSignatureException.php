@@ -114,6 +114,12 @@ final class MalformedSignatureException extends UnauthenticatedException impleme
         return new self("The signature is malformed: an element has more than {$limit} namespace declarations between itself and the root.");
     }
 
+    /** $part is the name of an element or an attribute, as SAML documents write it. */
+    public static function tooLong(string $part, int $limit): self
+    {
+        return new self("The signature is malformed: {$part} is longer than {$limit} bytes.");
+    }
+
     public static function notBase64(string $element): self
     {
         $failure = new self("The signature is malformed: {$element} is not base64.");

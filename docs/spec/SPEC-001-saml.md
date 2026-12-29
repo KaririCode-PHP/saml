@@ -79,9 +79,10 @@ readonly (`SpecConformanceTest`).
    signature removed; the signature MUST verify with one of the configured
    certificates, before the digest is computed; `ds:KeyInfo` MUST NOT be used
    (`SignatureVerifierTest`, `InteropTest`).
-5. A `PrefixList` MUST NOT name more than 16 prefixes, and no element may
-   have more than 64 namespace declarations between itself and the root;
-   both MUST be checked before the first canonicalization
+5. A `PrefixList` MUST NOT name more than 16 prefixes or be longer than 256
+   bytes, no element may have more than 64 namespace declarations between
+   itself and the root, and `ds:SignedInfo` MUST NOT be longer than 8,192
+   bytes; all MUST be checked before the first canonicalization
    (`SignatureVerifierTest`).
 6. The service provider signs with the same shape, SHA-256 as the digest
    ([ADR-002](../adr/ADR-002-a-strict-xml-signature-verifier.md)).
@@ -186,6 +187,7 @@ an attacker nothing ([ADR-003](../adr/ADR-003-assertion-decryption-without-an-or
 | Logout over HTTP-Redirect, RSA query signatures only | the bindings leave the ECDSA query encoding open (ADR-005) |
 | `saml:NameID` subjects only | `EncryptedID` and `BaseID` are rare and widen the surface |
 | With AES-CBC, the time of a refusal can depend on the plaintext | a signature is verified only when there is one (ADR-008) |
+| A message made to be slow takes a few seconds at the default size limit | what libxml needs for a message can grow faster than its size (ADR-002) |
 | One `xenc:EncryptedKey`; OAEP with SHA-1 only | PHP 8.4's OpenSSL binding (ADR-003) |
 | RSA of 2048 bits or more, ECDSA on P-256, P-384, P-521 | what identity providers use; 2048-bit RSA is below ASVS V11.2.3 (SECURITY.md) |
 | Metadata is not verified | its trust is the channel the application fetches it over |

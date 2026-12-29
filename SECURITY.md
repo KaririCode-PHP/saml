@@ -61,7 +61,7 @@ these things:
 | The attacker's key in `ds:KeyInfo` | only the configured certificates verify (SAML_4821) |
 | Weak or unexpected algorithms: SHA-1, XPath, inclusive canonicalization | allowlists in the policy; anything else is refused (SAML_4823) |
 | XXE, entity expansion, network fetches | no DOCTYPE, no ENTITY, no network, UTF-8 only (SAML_4803, SAML_4804) |
-| Work without bound: a huge field, a DEFLATE bomb, a costly canonicalization | size limits before decoding and while inflating (SAML_4801, SAML_4807); at most 16 inclusive prefixes and 64 namespace declarations from the root to an element (SAML_4826), and the content is digested only under a signature that holds |
+| Work without bound: a huge field, a DEFLATE bomb, a costly canonicalization | size limits before decoding and while inflating (SAML_4801, SAML_4807); at most 16 inclusive prefixes in 256 bytes, 64 namespace declarations from the root to an element and 8,192 bytes of `ds:SignedInfo` (SAML_4826), and the content is digested only under a signature that holds. A message at the default size limit can still take a few seconds, so limit how often one client may post |
 | A decryption oracle (CCS 2011, NDSS 2013) | AES-GCM by default, AES-CBC only by choice and only for signed assertions, RSA-OAEP only, one exception and message for every failure until the assertion's own signature holds (SAML_4827) |
 | An assertion for another service provider | Recipient, Destination and audience must name this one (SAML_4852, SAML_4858, SAML_4859) |
 | An old or early assertion | time windows with a clock skew of at most 300 s (SAML_4856, SAML_4857) |

@@ -515,6 +515,11 @@ echo $container->get(MetadataReader::class) instanceof MetadataReader ? 'bound' 
   not open it, or its signature is missing or does not hold.
 - AES-CBC does not protect what it encrypts. If you allow it, the time a
   refusal takes can still depend on the content; use AES-GCM where you can.
+- A message made to be slow can take a few seconds of CPU time with the default
+  `maxMessageBytes` of 256 KiB; an ordinary one of that size takes less than a
+  tenth of a second. The time can grow faster than the size, so raise the limit
+  only as far as your identity provider needs, and limit how often one client
+  may post to your consumer service.
 
 [SPEC-001 §10](docs/spec/SPEC-001-saml.md#10-known-limits) lists them with
 their reasons.
@@ -595,7 +600,7 @@ takes the failures of a message that cannot be read,
 | SAML_4823 | `AlgorithmNotAllowed` | `AlgorithmNotAllowedException` (Unauthenticated) | `signatureAlgorithm`, `digestAlgorithm`, `canonicalization`, `transformChain`, `encryptedDataType`, `encryptionAlgorithm`, `keyTransport` | an algorithm or transform outside the allowlist |
 | SAML_4824 | `ReferenceMismatch` | `ReferenceMismatchException` (Unauthenticated) | `notTheSignedElement` | the signature references something else |
 | SAML_4825 | `DuplicateId` | `DuplicateIdException` (Unauthenticated) | `onSeveralElements` | the ID appears twice |
-| SAML_4826 | `MalformedSignature` | `MalformedSignatureException` (Unauthenticated) | `severalSignatures`, `signatureChildren`, `signedInfoChildren`, `inclusiveNamespacesOnly`, `tooManyPrefixes`, `tooManyNamespaces`, `notBase64`, `ecdsaLength`, `ecdsaNotDer` | the signature's structure |
+| SAML_4826 | `MalformedSignature` | `MalformedSignatureException` (Unauthenticated) | `severalSignatures`, `signatureChildren`, `signedInfoChildren`, `inclusiveNamespacesOnly`, `tooManyPrefixes`, `tooManyNamespaces`, `tooLong`, `notBase64`, `ecdsaLength`, `ecdsaNotDer` | the signature's structure |
 | SAML_4827 | `DecryptionFailed` | `DecryptionFailedException` (Unauthenticated) | `couldNotDecrypt` | the encrypted assertion does not decrypt, or its signature is missing or does not hold |
 | SAML_4828 | `EncryptionRequired` | `EncryptionRequiredException` (Unauthenticated) | `inTheClear` | a plain assertion when encryption is required |
 | SAML_4850 | `StatusNotSuccess` | `StatusNotSuccessException` (Unauthenticated) | `answered` | the identity provider did not succeed; `$e->statusCodes`, `$e->statusMessage` |
@@ -710,9 +715,10 @@ types of `Core\Binding`, `Core\Message`, `Core\Xml` and the helpers of
 2.1.0 makes four exceptions: each refuses something that 2.0.1 accepted. The
 first three are for security, the last corrects a defect.
 
-- A signed message with more than 16 prefixes in a `PrefixList`, or with more
-  than 64 namespace declarations between the root and an element, is refused
-  (SAML_4826, [ADR-002](docs/adr/ADR-002-a-strict-xml-signature-verifier.md)).
+- A signed message is refused when a `PrefixList` has more than 16 prefixes or
+  256 bytes, when more than 64 namespace declarations lie between the root and
+  an element, or when `ds:SignedInfo` has more than 8,192 bytes (SAML_4826,
+  [ADR-002](docs/adr/ADR-002-a-strict-xml-signature-verifier.md)).
 - An encrypted assertion that starts with a malformed XML declaration is
   refused (SAML_4827,
   [ADR-008](docs/adr/ADR-008-an-encrypted-assertion-is-refused-alike-until-its-signature-holds.md)).

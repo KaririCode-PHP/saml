@@ -242,12 +242,14 @@ final class SignatureVerifierTest extends TestCase
     public function aSignatureVerifiesUpToTheNamespaceLimits(): void
     {
         $prefixes = self::prefixes(16);
+        $long = [str_repeat('n', 256)];
         $declaration = ' xmlns:p="u:1"';
         $text = '<!-- a-b <a' . $declaration . '> --><![CDATA[ ]] > <a' . $declaration . '> ]]><?p ? > <a' . $declaration . '> ?>';
         $attribute = '<a title=" xmlns:p=\'u:1\' xmlns:q=" lang="\'"/>';
         $siblings = '<a' . $declaration . '/><a' . $declaration . '>x</a>';
 
         self::assertTrue(self::verifier()->verify(self::signed('v', ['signedInfoPrefixes' => $prefixes, 'transformPrefixes' => $prefixes]), [Idp::certificate()]));
+        self::assertTrue(self::verifier()->verify(self::signed('v', ['signedInfoPrefixes' => $long, 'transformPrefixes' => $long]), [Idp::certificate()]), 'a PrefixList of 256 bytes');
         self::assertTrue(self::verifier()->verify(self::signed(self::nested(61)), [Idp::certificate()]), 'the assertion itself declares three');
         self::assertTrue(self::verifier()->verify(self::signed(str_repeat($text . $attribute . $siblings, 65)), [Idp::certificate()]), 'only the way to one element counts');
     }
@@ -256,10 +258,13 @@ final class SignatureVerifierTest extends TestCase
     public static function namespacesOverTheLimits(): iterable
     {
         $prefixes = 'an InclusiveNamespaces names more than 16 prefixes.';
+        $list = 'PrefixList is longer than 256 bytes.';
         $declarations = 'an element has more than 64 namespace declarations between itself and the root.';
 
         yield 'prefixes for the signed info' => ['v', ['signedInfoPrefixes' => self::prefixes(17)], $prefixes];
         yield 'prefixes for the content' => ['v', ['transformPrefixes' => self::prefixes(17)], $prefixes];
+        yield 'a long list for the signed info' => ['v', ['signedInfoPrefixes' => [str_repeat('n', 257)]], $list];
+        yield 'a long list for the content' => ['v', ['transformPrefixes' => [str_repeat('n', 257)]], $list];
         yield 'one prefix declared again by each nested element' => [self::nested(62), [], $declarations];
         yield 'declarations of one element' => ['<a xmlns:' . implode('="u:1" xmlns:', self::prefixes(62)) . '="u:1"/>', [], $declarations];
     }
@@ -278,6 +283,22 @@ final class SignatureVerifierTest extends TestCase
         $element = self::signed($content, $options);
 
         self::assertSame('[SAML_4826] The signature is malformed: ' . $reason, Rejection::expect(SamlCode::MalformedSignature, static fn(): bool => self::verifier()->verify($element, [Idp::certificate()]))->getMessage());
+    }
+
+    /**
+     * ds:SignedInfo is canonicalized before any signature holds, so it has a
+     * size limit of its own, however large the message may be.
+     */
+    #[Test]
+    #[Group('fail-closed')]
+    public function aSignedInfoAtTheSizeLimitVerifiesAndOneByteMoreIsRefused(): void
+    {
+        $signedInfo = Dom::find(self::signed('v'), 'SignedInfo');
+        $room = 8192 - strlen((string) Xml::document($signedInfo)->saveXML($signedInfo));
+        $longer = self::signed('v', ['signedInfoXml' => str_repeat(' ', $room + 1)]);
+
+        self::assertTrue(self::verifier()->verify(self::signed('v', ['signedInfoXml' => str_repeat(' ', $room)]), [Idp::certificate()]));
+        self::assertSame('[SAML_4826] The signature is malformed: ds:SignedInfo is longer than 8192 bytes.', Rejection::expect(SamlCode::MalformedSignature, static fn(): bool => self::verifier()->verify($longer, [Idp::certificate()]))->getMessage());
     }
 
     #[Test]
@@ -347,7 +368,7 @@ final class SignatureVerifierTest extends TestCase
         return str_repeat('<a xmlns:p="u:1">', $depth) . str_repeat('</a>', $depth);
     }
 
-    /** @param array{signedInfoPrefixes?: list<string>, transformPrefixes?: list<string>} $options */
+    /** @param array{signedInfoPrefixes?: list<string>, transformPrefixes?: list<string>, signedInfoXml?: string} $options */
     private static function signed(string $content, array $options = []): DOMElement
     {
         $element = self::load(str_replace('>v<', '>' . $content . '<', self::ASSERTION));

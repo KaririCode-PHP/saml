@@ -10,13 +10,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
-- The namespaces of a signed message have a limit: 16 prefixes in a
-  `PrefixList`, and 64 namespace declarations between the root and any
-  element. A message with more is refused with `MalformedSignatureException`
-  (SAML_4826) before its first canonicalization; inside an encrypted assertion
-  the code is SAML_4827, as the next entry says. Without the limit, anyone
-  could send a message that kept a PHP process busy for a long time, so update
-  soon. Identity providers stay far below both numbers (ADR-002).
+- A signed message has new limits: 16 prefixes and 256 bytes in a `PrefixList`,
+  64 namespace declarations between the root and any element, and 8,192 bytes in
+  `ds:SignedInfo`. A message over one of them is refused with
+  `MalformedSignatureException` (SAML_4826) before its first canonicalization;
+  inside an encrypted assertion the code is SAML_4827, as the next entry says.
+  Without these limits, anyone could send a message that kept a PHP process busy
+  for a long time, so update soon. Identity providers stay far below all of them
+  (ADR-002). *Limits* in the README says how long a message can still take.
 - An encrypted assertion whose signature is missing, malformed or wrong is now
   refused with `DecryptionFailedException` (SAML_4827), the same answer as for
   one that does not decrypt. Before, it had the code of its own rule
@@ -38,10 +39,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   malformed one after a valid one refuses the login: one that holds two
   `SubjectConfirmationData` (SAML_4805), or one for your service whose
   `NotOnOrAfter` is not a UTC instant (SAML_4811). See ADR-004.
-- Three of these entries refuse something that 2.0.1 accepted: the namespace
-  limits, the malformed XML declaration and the malformed confirmation. They
-  are exceptions to the compatibility promise of 2.x, made for security. The
-  README lists them under *Compatibility*, with the codes that changed.
+- Three of these entries refuse something that 2.0.1 accepted: the limits of a
+  signed message, the malformed XML declaration and the malformed confirmation.
+  They are exceptions to the compatibility promise of 2.x, made for security.
+  The README lists them under *Compatibility*, with the codes that changed.
 
 ### Fixed
 
