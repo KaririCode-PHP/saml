@@ -13,6 +13,7 @@ use KaririCode\Saml\Tests\Support\Rejection;
 use KaririCode\Saml\ValueObject\OutboundMessage;
 use KaririCode\Saml\ValueObject\PendingRequest;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -75,6 +76,7 @@ final class PostBindingTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aFieldLargerThanTheLimitIsRefused(): void
     {
         $binding = new PostBinding(new XmlLoader(4096), 4096);
@@ -85,6 +87,7 @@ final class PostBindingTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function theSizeIsCheckedBeforeTheFieldIsDecoded(): void
     {
         $binding = new PostBinding(new XmlLoader(4096), 4096);

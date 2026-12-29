@@ -29,10 +29,20 @@ use KaririCode\Exception\ConfigurationException;
  *
  * Side effects: none.
  *
- * Example: `Certificate::fromPem('hello')` throws noPemBlock().
- * `Certificate::fromBase64('***')` throws notBase64(). base64 of a PNG
- * throws notX509(). a certificate with an RSA key of 1024 bits throws
- * weakKey().
+ * Example:
+ *
+ * ```php
+ * use KaririCode\Saml\Exception\InvalidCertificateException;
+ * use KaririCode\Saml\Exception\SamlCode;
+ * use KaririCode\Saml\ValueObject\Certificate;
+ *
+ * try {
+ *     Certificate::fromPem('hello');
+ * } catch (InvalidCertificateException $refused) {
+ *     assert($refused->errorCode === SamlCode::InvalidCertificate);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4, E-047, E-073, E-074;
  * ADR-006, ADR-007.

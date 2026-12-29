@@ -28,8 +28,54 @@ use KaririCode\Exception\UnauthenticatedException;
  *
  * Side effects: none.
  *
- * Example: an assertion whose NameID was edited after signing throws
- * changedAfterSigning().
+ * Example:
+ *
+ * ```php
+ * use KaririCode\Saml\Configuration\IdentityProviderSettings;
+ * use KaririCode\Saml\Configuration\ServiceProviderSettings;
+ * use KaririCode\Saml\Core\InMemoryReplayCache;
+ * use KaririCode\Saml\Core\ServiceProvider;
+ * use KaririCode\Saml\Core\SystemClock;
+ * use KaririCode\Saml\Exception\DigestMismatchException;
+ * use KaririCode\Saml\Exception\SamlCode;
+ * use KaririCode\Saml\ValueObject\Certificate;
+ *
+ * $key = openssl_pkey_new(['private_key_bits' => 2048]);
+ * $csr = openssl_csr_new(['commonName' => 'idp.example'], $key);
+ * openssl_x509_export(openssl_csr_sign($csr, null, $key, 365), $pem);
+ * $sp = new ServiceProvider(
+ *     new ServiceProviderSettings('https://sp.example/saml', 'https://sp.example/acs'),
+ *     new IdentityProviderSettings('https://idp.example', 'https://idp.example/sso', [
+ *         Certificate::fromPem($pem),
+ *     ]),
+ *     new InMemoryReplayCache(new SystemClock()),
+ * );
+ * // the identity provider signed another digest than the one of the response
+ * $xml = '<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"'
+ *     . ' xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" Version="2.0"'
+ *     . ' ID="_r1" IssueInstant="2026-12-28T10:00:00Z">'
+ *     . '<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:SignedInfo>'
+ *     . '<ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/>'
+ *     . '<ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/>'
+ *     . '<ds:Reference URI="#_r1"><ds:Transforms>'
+ *     . '<ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/>'
+ *     . '<ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/></ds:Transforms>'
+ *     . '<ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>'
+ *     . '<ds:DigestValue>AAAA</ds:DigestValue></ds:Reference></ds:SignedInfo>'
+ *     . '<ds:SignatureValue>VALUE</ds:SignatureValue></ds:Signature>'
+ *     . '</samlp:Response>';
+ * $document = new DOMDocument();
+ * $document->loadXML($xml);
+ * $signedInfo = $document->getElementsByTagName('SignedInfo')->item(0);
+ * openssl_sign($signedInfo->C14N(true), $value, $key, OPENSSL_ALGO_SHA256);
+ * $xml = str_replace('VALUE', base64_encode($value), $xml);
+ * try {
+ *     $sp->acceptLogin(base64_encode($xml));
+ * } catch (DigestMismatchException $refused) {
+ *     assert($refused->errorCode === SamlCode::DigestMismatch);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4, E-047, E-073, E-074;
  * ADR-006, ADR-007.

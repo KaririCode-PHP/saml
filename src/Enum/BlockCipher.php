@@ -25,7 +25,14 @@ namespace KaririCode\Saml\Enum;
  *
  * Example:
  *
- *     BlockCipher::Aes256Gcm->keyLength(); // 32
+ * ```php
+ * use KaririCode\Saml\Enum\BlockCipher;
+ *
+ * $cipher = BlockCipher::Aes256Gcm;
+ *
+ * assert($cipher->keyLength() === 32 && $cipher->isGcm());
+ * assert($cipher->openssl() === 'aes-256-gcm');
+ * ```
  *
  * References: ADR-003; XML Encryption 1.1 §5.2.1, §5.2.3, §5.2.4.
  *

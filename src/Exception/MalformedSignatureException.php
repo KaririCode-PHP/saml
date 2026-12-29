@@ -31,14 +31,41 @@ use KaririCode\Exception\UnauthenticatedException;
  *
  * Side effects: none.
  *
- * Example: an assertion with two ds:Signature children throws
- * severalSignatures(). a ds:Signature with a ds:Object throws
- * signatureChildren(). a ds:SignedInfo with two references throws
- * signedInfoChildren(). a canonicalization method with another child
- * throws inclusiveNamespacesOnly(). a ds:SignatureValue with a space
- * inside a quantum throws notBase64('ds:SignatureValue'). an ECDSA P-256
- * value of 63 bytes throws ecdsaLength(). a DER sequence with a trailing
- * byte throws ecdsaNotDer().
+ * Example:
+ *
+ * ```php
+ * use KaririCode\Saml\Configuration\IdentityProviderSettings;
+ * use KaririCode\Saml\Configuration\ServiceProviderSettings;
+ * use KaririCode\Saml\Core\InMemoryReplayCache;
+ * use KaririCode\Saml\Core\ServiceProvider;
+ * use KaririCode\Saml\Core\SystemClock;
+ * use KaririCode\Saml\Exception\MalformedSignatureException;
+ * use KaririCode\Saml\Exception\SamlCode;
+ * use KaririCode\Saml\ValueObject\Certificate;
+ *
+ * $key = openssl_pkey_new(['private_key_bits' => 2048]);
+ * $csr = openssl_csr_new(['commonName' => 'idp.example'], $key);
+ * openssl_x509_export(openssl_csr_sign($csr, null, $key, 365), $pem);
+ * $sp = new ServiceProvider(
+ *     new ServiceProviderSettings('https://sp.example/saml', 'https://sp.example/acs'),
+ *     new IdentityProviderSettings('https://idp.example', 'https://idp.example/sso', [
+ *         Certificate::fromPem($pem),
+ *     ]),
+ *     new InMemoryReplayCache(new SystemClock()),
+ * );
+ * $signature = '<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"/>';
+ * $xml = '<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"'
+ *     . ' xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" Version="2.0"'
+ *     . ' ID="_r1" IssueInstant="2026-12-28T10:00:00Z">'
+ *     . '' . $signature . $signature . ''
+ *     . '</samlp:Response>';
+ * try {
+ *     $sp->acceptLogin(base64_encode($xml));
+ * } catch (MalformedSignatureException $refused) {
+ *     assert($refused->errorCode === SamlCode::MalformedSignature);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4, E-047, E-073, E-074;
  * ADR-006, ADR-007.
@@ -75,6 +102,22 @@ final class MalformedSignatureException extends UnauthenticatedException impleme
     public static function inclusiveNamespacesOnly(): self
     {
         return new self('The signature is malformed: a canonicalization method holds only InclusiveNamespaces.');
+    }
+
+    public static function tooManyPrefixes(int $limit): self
+    {
+        return new self("The signature is malformed: an InclusiveNamespaces names more than {$limit} prefixes.");
+    }
+
+    public static function tooManyNamespaces(int $limit): self
+    {
+        return new self("The signature is malformed: an element has more than {$limit} namespace declarations between itself and the root.");
+    }
+
+    /** $part is the name of an element or an attribute, as SAML documents write it. */
+    public static function tooLong(string $part, int $limit): self
+    {
+        return new self("The signature is malformed: {$part} is longer than {$limit} bytes.");
     }
 
     public static function notBase64(string $element): self

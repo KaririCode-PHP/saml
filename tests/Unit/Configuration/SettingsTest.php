@@ -84,7 +84,7 @@ final class SettingsTest extends TestCase
         yield 'an identity provider entity ID with a newline' => ['entityId', static fn(): IdentityProviderSettings => new IdentityProviderSettings("https://idp.example\n", Idp::SSO, [Idp::certificate()])];
         yield 'a relative sign-on service' => ['singleSignOnServiceUrl', static fn(): IdentityProviderSettings => new IdentityProviderSettings(Idp::ENTITY, 'sso', [Idp::certificate()])];
         yield 'a relative identity provider logout service' => ['singleLogoutServiceUrl', static fn(): IdentityProviderSettings => new IdentityProviderSettings(Idp::ENTITY, Idp::SSO, [Idp::certificate()], singleLogoutServiceUrl: 'slo')];
-        yield 'a relative logout response service' => ['singleLogoutServiceUrl', static fn(): IdentityProviderSettings => new IdentityProviderSettings(Idp::ENTITY, Idp::SSO, [Idp::certificate()], singleLogoutResponseUrl: 'slo')];
+        yield 'a relative logout response service' => ['singleLogoutResponseUrl', static fn(): IdentityProviderSettings => new IdentityProviderSettings(Idp::ENTITY, Idp::SSO, [Idp::certificate()], singleLogoutResponseUrl: 'slo')];
         yield 'no signing certificate' => ['signingCertificates', static fn(): IdentityProviderSettings => new IdentityProviderSettings(Idp::ENTITY, Idp::SSO, [])];
         // @phpstan-ignore argument.type (the wrong type on purpose)
         yield 'signing certificates in a map' => ['signingCertificates', static fn(): IdentityProviderSettings => new IdentityProviderSettings(Idp::ENTITY, Idp::SSO, ['a' => Idp::certificate()])];

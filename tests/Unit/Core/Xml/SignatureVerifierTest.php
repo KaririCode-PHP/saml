@@ -23,6 +23,7 @@ use KaririCode\Saml\Tests\Support\Idp;
 use KaririCode\Saml\Tests\Support\Rejection;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -83,6 +84,7 @@ final class SignatureVerifierTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function theKeyInTheMessageIsIgnored(): void
     {
         $element = self::element();
@@ -212,6 +214,7 @@ final class SignatureVerifierTest extends TestCase
      * @param Closure(DOMElement): mixed $forge
      */
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('forgeries')]
     public function aForgedSignatureIsRefused(SamlCode $code, Closure $forge): void
     {
@@ -221,7 +224,85 @@ final class SignatureVerifierTest extends TestCase
         Rejection::expect($code, static fn(): bool => self::verifier()->verify($element, [Idp::certificate(), Keys::certificate('idp-ec', ec: true)]));
     }
 
+    /**
+     * Whoever sends a message chooses what its canonicalization costs, so
+     * the content is canonicalized only under a signature that holds.
+     */
     #[Test]
+    #[Group('fail-closed')]
+    public function theContentIsNotDigestedUntilTheSignatureHolds(): void
+    {
+        $element = self::element();
+        Forge::sign($element, ['credential' => Keys::credential('attacker'), 'digestValue' => base64_encode('other')]);
+
+        Rejection::expect(SamlCode::SignatureInvalid, static fn(): bool => self::verifier()->verify($element, [Idp::certificate()]));
+    }
+
+    #[Test]
+    public function aSignatureVerifiesUpToTheNamespaceLimits(): void
+    {
+        $prefixes = self::prefixes(16);
+        $long = [str_repeat('n', 256)];
+        $declaration = ' xmlns:p="u:1"';
+        $text = '<!-- a-b <a' . $declaration . '> --><![CDATA[ ]] > <a' . $declaration . '> ]]><?p ? > <a' . $declaration . '> ?>';
+        $attribute = '<a title=" xmlns:p=\'u:1\' xmlns:q=" lang="\'"/>';
+        $siblings = '<a' . $declaration . '/><a' . $declaration . '>x</a>';
+
+        self::assertTrue(self::verifier()->verify(self::signed('v', ['signedInfoPrefixes' => $prefixes, 'transformPrefixes' => $prefixes]), [Idp::certificate()]));
+        self::assertTrue(self::verifier()->verify(self::signed('v', ['signedInfoPrefixes' => $long, 'transformPrefixes' => $long]), [Idp::certificate()]), 'a PrefixList of 256 bytes');
+        self::assertTrue(self::verifier()->verify(self::signed(self::nested(61)), [Idp::certificate()]), 'the assertion itself declares three');
+        self::assertTrue(self::verifier()->verify(self::signed(str_repeat($text . $attribute . $siblings, 65)), [Idp::certificate()]), 'only the way to one element counts');
+    }
+
+    /** @return iterable<string, array{string, array{signedInfoPrefixes?: list<string>, transformPrefixes?: list<string>}, string}> */
+    public static function namespacesOverTheLimits(): iterable
+    {
+        $prefixes = 'an InclusiveNamespaces names more than 16 prefixes.';
+        $list = 'PrefixList is longer than 256 bytes.';
+        $declarations = 'an element has more than 64 namespace declarations between itself and the root.';
+
+        yield 'prefixes for the signed info' => ['v', ['signedInfoPrefixes' => self::prefixes(17)], $prefixes];
+        yield 'prefixes for the content' => ['v', ['transformPrefixes' => self::prefixes(17)], $prefixes];
+        yield 'a long list for the signed info' => ['v', ['signedInfoPrefixes' => [str_repeat('n', 257)]], $list];
+        yield 'a long list for the content' => ['v', ['transformPrefixes' => [str_repeat('n', 257)]], $list];
+        yield 'one prefix declared again by each nested element' => [self::nested(62), [], $declarations];
+        yield 'declarations of one element' => ['<a xmlns:' . implode('="u:1" xmlns:', self::prefixes(62)) . '="u:1"/>', [], $declarations];
+    }
+
+    /**
+     * Whoever sends a message chooses its namespaces, and a canonicalization
+     * walks through them before any signature holds.
+     *
+     * @param array{signedInfoPrefixes?: list<string>, transformPrefixes?: list<string>} $options
+     */
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('namespacesOverTheLimits')]
+    public function moreNamespacesThanTheLimitsAreRefused(string $content, array $options, string $reason): void
+    {
+        $element = self::signed($content, $options);
+
+        self::assertSame('[SAML_4826] The signature is malformed: ' . $reason, Rejection::expect(SamlCode::MalformedSignature, static fn(): bool => self::verifier()->verify($element, [Idp::certificate()]))->getMessage());
+    }
+
+    /**
+     * ds:SignedInfo is canonicalized before any signature holds, so it has a
+     * size limit of its own, however large the message may be.
+     */
+    #[Test]
+    #[Group('fail-closed')]
+    public function aSignedInfoAtTheSizeLimitVerifiesAndOneByteMoreIsRefused(): void
+    {
+        $signedInfo = Dom::find(self::signed('v'), 'SignedInfo');
+        $room = 8192 - strlen((string) Xml::document($signedInfo)->saveXML($signedInfo));
+        $longer = self::signed('v', ['signedInfoXml' => str_repeat(' ', $room + 1)]);
+
+        self::assertTrue(self::verifier()->verify(self::signed('v', ['signedInfoXml' => str_repeat(' ', $room)]), [Idp::certificate()]));
+        self::assertSame('[SAML_4826] The signature is malformed: ds:SignedInfo is longer than 8192 bytes.', Rejection::expect(SamlCode::MalformedSignature, static fn(): bool => self::verifier()->verify($longer, [Idp::certificate()]))->getMessage());
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
     public function theAlgorithmsAreThoseOfThePolicy(): void
     {
         $element = self::element();
@@ -267,12 +348,33 @@ final class SignatureVerifierTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aValueThatIsNoBase64IsNamed(): void
     {
         $element = self::element();
         Forge::sign($element, ['digestValue' => '!!']);
 
         self::assertSame('[SAML_4826] The signature is malformed: ds:DigestValue is not base64.', Rejection::expect(SamlCode::MalformedSignature, static fn(): bool => self::verifier()->verify($element, [Idp::certificate()]))->getMessage());
+    }
+
+    /** @return list<string> */
+    private static function prefixes(int $count): array
+    {
+        return array_map(static fn(int $index): string => 'n' . $index, range(1, $count));
+    }
+
+    private static function nested(int $depth): string
+    {
+        return str_repeat('<a xmlns:p="u:1">', $depth) . str_repeat('</a>', $depth);
+    }
+
+    /** @param array{signedInfoPrefixes?: list<string>, transformPrefixes?: list<string>, signedInfoXml?: string} $options */
+    private static function signed(string $content, array $options = []): DOMElement
+    {
+        $element = self::load(str_replace('>v<', '>' . $content . '<', self::ASSERTION));
+        Forge::sign($element, $options);
+
+        return $element;
     }
 
     /** @return Closure(DOMElement): mixed */

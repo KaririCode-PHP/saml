@@ -4,6 +4,85 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [2.1.0] — 2026-12-28
+
+### Security
+
+- A signed message has new limits: 16 prefixes and 256 bytes in a `PrefixList`,
+  64 namespace declarations between the root and any element, and 8,192 bytes in
+  `ds:SignedInfo`. A message over one of them is refused with
+  `MalformedSignatureException` (SAML_4826) before its first canonicalization;
+  inside an encrypted assertion the code is SAML_4827, as the next entry says.
+  Without these limits, anyone could send a message that kept a PHP process busy
+  for a long time, so update soon. Identity providers stay far below all of them
+  (ADR-002). *Limits* in the README says how long a message can still take.
+- An encrypted assertion whose signature is missing, malformed or wrong is now
+  refused with `DecryptionFailedException` (SAML_4827), the same answer as for
+  one that does not decrypt. Before, it had the code of its own rule
+  (SAML_4805, SAML_4820 to SAML_4826). Code that tells these refusals apart
+  has to expect SAML_4827; a plain assertion keeps its codes. Update soon if
+  your `blockCiphers` allows AES-CBC (ADR-008).
+- An encrypted assertion that starts with a malformed XML declaration is
+  refused with SAML_4827; before, the declaration was skipped without being
+  checked. XML writers do not produce one (ADR-008).
+- A message with a relative namespace URI is refused with a `SamlException`
+  where the application turns PHP warnings into exceptions; before, the
+  warning of the canonicalization left `acceptLogin()` as the application's
+  own exception.
+- The signature is verified before the digest of the content is computed. A
+  message that fails both is refused with SAML_4821 instead of SAML_4822.
+- The replay cache keeps an assertion until the last of its bearer
+  confirmations ends; before, one with several confirmations could be used
+  again after the first ended. All bearer confirmations are read now, so a
+  malformed one after a valid one refuses the login: one that holds two
+  `SubjectConfirmationData` (SAML_4805), or one for your service whose
+  `NotOnOrAfter` is not a UTC instant (SAML_4811). See ADR-004.
+- Three of these entries refuse something that 2.0.1 accepted: the limits of a
+  signed message, the malformed XML declaration and the malformed confirmation.
+  They are exceptions to the compatibility promise of 2.x, made for security.
+  The README lists them under *Compatibility*, with the codes that changed.
+
+### Fixed
+
+- `MetadataReader` reads `WantAuthnRequestsSigned="1"` as true; before, such an
+  identity provider got unsigned requests. `login()` now signs them, as it
+  already did for `"true"`, so `ServiceProviderSettings` needs a
+  `signingCredential`: without one, `login()` throws `InvalidSettingException`
+  (SAML_4880). This too is an exception to the compatibility promise, because
+  such a login worked in 2.0.1 when the identity provider took unsigned requests
+  (ADR-005).
+- `IdentityProviderSettings` names `singleLogoutResponseUrl` when that URL is
+  not absolute, instead of `singleLogoutServiceUrl`.
+
+### Changed
+
+- **`kariricode/exception` ^3.0 is required.** 2.x is no longer accepted, because its support ends.
+  Exception 3.0 changes no class, family, code or message of the exceptions of this package. Only code that
+  uses `InvalidCodeBlockException`, `InvalidErrorCodeTableException` or `InvalidFailureException` of
+  `kariricode/exception` may have to change: 3.0 replaces the last two by six classes, and every one is
+  built by a named constructor. See its
+  [upgrade guide](https://github.com/KaririCode-PHP/exception/blob/main/UPGRADE.md#upgrading-from-2x-to-30).
+- The tests that refuse a hostile message form the group `fail-closed`, and
+  `composer security` runs it.
+- The package declares KaririCode Specification 4.11.0 (`extra.kariricode.spec`), and its quality
+  record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md). CI runs the gates with
+  KaririCode DevKit 1.15.0, pinned by version and SHA-256.
+
+### Documentation
+
+- The README opens with what the library is for, its use cases and its
+  feature families (Specification 4.11.0 §17.2, E-101).
+- `SECURITY.md` says within how many days a confirmed vulnerability is corrected.
+
+## [2.0.1] — 2026-12-20
+
+### Documentation
+
+- Route private vulnerability reports to security@kariricode.org and clarify the
+  support boundaries in `SECURITY.md`. No runtime changes.
+
 ## [2.0.0] — 2026-12-18
 
 Conformance with KaririCode Specification 4.8.1: one final class per

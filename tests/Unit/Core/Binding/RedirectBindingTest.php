@@ -16,6 +16,7 @@ use KaririCode\Saml\Tests\Support\Rejection;
 use KaririCode\Saml\ValueObject\Credential;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -42,6 +43,7 @@ final class RedirectBindingTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function anUnsignedMessageIsWrittenButNeverRead(): void
     {
         $url = self::binding(Idp::credential())->encode(self::request(), 'https://idp.example/sso', null, sign: false);
@@ -99,6 +101,7 @@ final class RedirectBindingTest extends TestCase
      * @param \Closure(string): string $tamper
      */
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('tampering')]
     public function aTamperedQueryIsRefused(SamlCode $code, \Closure $tamper): void
     {

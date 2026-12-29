@@ -25,7 +25,14 @@ namespace KaririCode\Saml\Enum;
  *
  * Example:
  *
- *     KeyTransport::from('http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p');
+ * ```php
+ * use KaririCode\Saml\Enum\KeyTransport;
+ *
+ * $oaep = KeyTransport::from('http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p');
+ *
+ * assert($oaep === KeyTransport::RsaOaepMgf1p);
+ * assert(KeyTransport::tryFrom('http://www.w3.org/2001/04/xmlenc#rsa-1_5') === null);
+ * ```
  *
  * References: ADR-003; XML Encryption 1.1 §5.5.2.
  *

@@ -11,6 +11,7 @@ use KaririCode\Saml\Core\Quietly;
 use KaririCode\Saml\Core\SystemClock;
 use KaririCode\Saml\Tests\Support\FixedClock;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -33,6 +34,7 @@ final class SupportTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function theReplayCacheRefusesAnIdUntilItExpires(): void
     {
         $clock = new FixedClock();

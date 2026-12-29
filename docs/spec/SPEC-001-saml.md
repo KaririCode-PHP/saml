@@ -1,8 +1,8 @@
-# SPEC-001 — kariricode/saml 2.0.0
+# SPEC-001 — kariricode/saml 2.1.0
 
 **Status:** Accepted
 **Date:** 2026-12-18
-**Specification:** KaririCode Specification 4.8.1, ARFA 1.3 level 1
+**Specification:** KaririCode Specification 4.11.0, ARFA 1.3 level 1
 
 The normative behaviour of the package. "MUST" and "MUST NOT" are used as in
 RFC 2119; each rule names the test class that checks it.
@@ -77,9 +77,14 @@ readonly (`SpecConformanceTest`).
    (`SignatureVerifierTest`).
 4. The digest MUST be computed without comments over the element with its
    signature removed; the signature MUST verify with one of the configured
-   certificates; `ds:KeyInfo` MUST NOT be used (`SignatureVerifierTest`,
-   `InteropTest`).
-5. The service provider signs with the same shape, SHA-256 as the digest
+   certificates, before the digest is computed; `ds:KeyInfo` MUST NOT be used
+   (`SignatureVerifierTest`, `InteropTest`).
+5. A `PrefixList` MUST NOT name more than 16 prefixes or be longer than 256
+   bytes, no element may have more than 64 namespace declarations between
+   itself and the root, and `ds:SignedInfo` MUST NOT be longer than 8,192
+   bytes; all MUST be checked before the first canonicalization
+   (`SignatureVerifierTest`).
+6. The service provider signs with the same shape, SHA-256 as the digest
    ([ADR-002](../adr/ADR-002-a-strict-xml-signature-verifier.md)).
 
 ## 5. Encrypted assertions
@@ -89,10 +94,17 @@ readonly (`SpecConformanceTest`).
    (`AssertionDecrypterTest`).
 2. Every later failure MUST throw `DecryptionFailed` with one message
    (`AssertionDecrypterTest`).
-3. The plaintext MUST be exactly one `saml:Assertion`, parsed under the
-   namespaces in scope and the limits of §3 (`AssertionDecrypterTest`).
+3. The plaintext MUST hold exactly one `saml:Assertion` and, apart from a
+   well-formed XML declaration before it, white space and nodes without
+   content, nothing else. It is parsed under the namespaces in scope and the
+   limits of §3 (`AssertionDecrypterTest`).
 4. An assertion encrypted with AES-CBC MUST carry its own valid signature
    ([ADR-003](../adr/ADR-003-assertion-decryption-without-an-oracle.md),
+   `LoginResponseTest`).
+5. Until the assertion's own signature has been verified, a missing,
+   malformed or wrong signature of an encrypted assertion MUST be refused as
+   rule 2 says, with no previous exception
+   ([ADR-008](../adr/ADR-008-an-encrypted-assertion-is-refused-alike-until-its-signature-holds.md),
    `LoginResponseTest`).
 
 ## 6. Login
@@ -174,6 +186,8 @@ an attacker nothing ([ADR-003](../adr/ADR-003-assertion-decryption-without-an-or
 | Service provider only | ADR-001 |
 | Logout over HTTP-Redirect, RSA query signatures only | the bindings leave the ECDSA query encoding open (ADR-005) |
 | `saml:NameID` subjects only | `EncryptedID` and `BaseID` are rare and widen the surface |
+| With AES-CBC, the time of a refusal can depend on the plaintext | a signature is verified only when there is one (ADR-008) |
+| A message made to be slow takes a few seconds at the default size limit | what libxml needs for a message can grow faster than its size (ADR-002) |
 | One `xenc:EncryptedKey`; OAEP with SHA-1 only | PHP 8.4's OpenSSL binding (ADR-003) |
 | RSA of 2048 bits or more, ECDSA on P-256, P-384, P-521 | what identity providers use; 2048-bit RSA is below ASVS V11.2.3 (SECURITY.md) |
 | Metadata is not verified | its trust is the channel the application fetches it over |
@@ -184,4 +198,4 @@ an attacker nothing ([ADR-003](../adr/ADR-003-assertion-decryption-without-an-or
 `SpecConformanceTest`, `ProjectStructureTest`, `NamedArgumentsTest` and
 `CodeBlockRegistryTest` measure the rules of the Specification over the
 code; the quality record is
-[QD-V480-COMPLIANCE](../quality/QD-V480-COMPLIANCE.md).
+[QD-V4110-COMPLIANCE](../quality/QD-V4110-COMPLIANCE.md).

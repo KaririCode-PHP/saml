@@ -11,6 +11,7 @@ use DateTimeImmutable;
 // ─────────────────────────────────────────────────────────────────────
 
 /**
+ * Who signed in, and what the identity provider states about that person.
  * Built only after the signature, the decryption, every rule of the Web
  * Browser SSO profile and the replay check passed. Keep the NameID and the
  * session index to send a logout request later; end the local session no
@@ -25,7 +26,23 @@ use DateTimeImmutable;
  *
  * Example:
  *
- *     $email = $login->first('mail');
+ * ```php
+ * use KaririCode\Saml\ValueObject\Attribute;
+ * use KaririCode\Saml\ValueObject\Login;
+ * use KaririCode\Saml\ValueObject\NameId;
+ *
+ * $login = new Login(
+ *     issuer: 'https://idp.example',
+ *     nameId: new NameId('ana@example.com'),
+ *     authnInstant: new DateTimeImmutable('2026-12-28T10:00:00Z'),
+ *     attributes: ['groups' => new Attribute('groups', ['staff', 'admins'])],
+ *     assertionId: '_a1',
+ *     responseId: '_r1',
+ *     sessionIndex: '_session1',
+ * );
+ *
+ * assert($login->first('groups') === 'staff' && $login->values('mail') === []);
+ * ```
  *
  * References: ADR-004; SAML core §2.7.2; SAML profiles §4.1.4.3.
  *

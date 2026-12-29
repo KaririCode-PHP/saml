@@ -24,7 +24,13 @@ namespace KaririCode\Saml\Enum;
  *
  * Example:
  *
- *     Binding::from('urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST'); // Binding::HttpPost
+ * ```php
+ * use KaririCode\Saml\Enum\Binding;
+ *
+ * $binding = Binding::from('urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST');
+ *
+ * assert($binding === Binding::HttpPost);
+ * ```
  *
  * References: ADR-005; SAML bindings §3.4, §3.5.
  *

@@ -19,7 +19,8 @@ use KaririCode\Saml\ValueObject\Certificate;
 // ─────────────────────────────────────────────────────────────────────
 
 /**
- * Reads one md:EntityDescriptor, alone or inside md:EntitiesDescriptor,
+ * Turns the metadata a company sends into the settings of its identity
+ * provider. Reads one md:EntityDescriptor, alone or inside md:EntitiesDescriptor,
  * and from its md:IDPSSODescriptor for SAML 2.0: the single sign-on
  * service (HTTP-Redirect preferred, then HTTP-POST), the single logout
  * service over HTTP-Redirect, WantAuthnRequestsSigned, and every
@@ -37,7 +38,27 @@ use KaririCode\Saml\ValueObject\Certificate;
  *
  * Example:
  *
- *     $idp = (new MetadataReader())->identityProvider(file_get_contents('idp-metadata.xml'));
+ * ```php
+ * use KaririCode\Saml\Core\Metadata\MetadataReader;
+ * use KaririCode\Saml\Enum\Binding;
+ *
+ * $key = openssl_pkey_new(['private_key_bits' => 2048]);
+ * $csr = openssl_csr_new(['commonName' => 'idp.example'], $key);
+ * openssl_x509_export(openssl_csr_sign($csr, null, $key, 365), $pem);
+ * $base64 = preg_replace('/-----[^-]+-----|\s+/', '', $pem);
+ * $xml = '<md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata"'
+ *     . ' xmlns:ds="http://www.w3.org/2000/09/xmldsig#" entityID="https://idp.example">'
+ *     . '<md:IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">'
+ *     . '<md:KeyDescriptor use="signing"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>' . $base64
+ *     . '</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>'
+ *     . '<md:SingleSignOnService Location="https://idp.example/sso"'
+ *     . ' Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST"/>'
+ *     . '</md:IDPSSODescriptor></md:EntityDescriptor>';
+ *
+ * $idp = (new MetadataReader())->identityProvider($xml);
+ *
+ * assert($idp->singleSignOnBinding === Binding::HttpPost);
+ * ```
  *
  * References: ADR-001; SAML metadata §2.3.1, §2.3.2, §2.4.1, §2.4.3,
  * §2.4.1.1.
@@ -80,7 +101,7 @@ final readonly class MetadataReader
             singleSignOnBinding: $redirect === null ? Binding::HttpPost : Binding::HttpRedirect,
             singleLogoutServiceUrl: self::location(descriptor: $descriptor, service: 'SingleLogoutService', binding: Binding::HttpRedirect),
             singleLogoutResponseUrl: self::location(descriptor: $descriptor, service: 'SingleLogoutService', binding: Binding::HttpRedirect, attribute: 'ResponseLocation'),
-            wantAuthnRequestsSigned: $descriptor->getAttribute('WantAuthnRequestsSigned') === 'true',
+            wantAuthnRequestsSigned: in_array(needle: trim($descriptor->getAttribute('WantAuthnRequestsSigned')), haystack: ['true', '1'], strict: true),
         );
     }
 

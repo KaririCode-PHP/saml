@@ -26,7 +26,13 @@ use Psr\Clock\ClockInterface;
  *
  * Example:
  *
- *     (new SystemClock())->now();
+ * ```php
+ * use KaririCode\Saml\Core\SystemClock;
+ *
+ * $now = (new SystemClock())->now();
+ *
+ * assert(abs($now->getTimestamp() - time()) <= 1);
+ * ```
  *
  * References: PSR-20.
  *

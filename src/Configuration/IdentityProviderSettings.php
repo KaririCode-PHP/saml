@@ -14,7 +14,8 @@ use KaririCode\Saml\ValueObject\Certificate;
 // ─────────────────────────────────────────────────────────────────────
 
 /**
- * Its entity ID, where requests go, and the certificates whose keys alone
+ * Describes the identity provider your application trusts: its entity ID,
+ * where requests go, and the certificates whose keys alone
  * may sign what it sends: a key named in a message's ds:KeyInfo is never
  * used (ASVS 5.0 V9.1.3). More than one certificate lets the identity
  * provider roll its key over. MetadataReader builds these settings from
@@ -29,11 +30,23 @@ use KaririCode\Saml\ValueObject\Certificate;
  *
  * Example:
  *
- *     $idp = new IdentityProviderSettings(
- *         entityId: 'https://idp.example/saml',
- *         singleSignOnServiceUrl: 'https://idp.example/sso',
- *         signingCertificates: [Certificate::fromPem($pem)],
- *     );
+ * ```php
+ * use KaririCode\Saml\Configuration\IdentityProviderSettings;
+ * use KaririCode\Saml\ValueObject\Certificate;
+ *
+ * $key = openssl_pkey_new(['private_key_bits' => 2048]);
+ * $csr = openssl_csr_new(['commonName' => 'idp.example'], $key);
+ * openssl_x509_export(openssl_csr_sign($csr, null, $key, 365), $pem);
+ *
+ * $idp = new IdentityProviderSettings(
+ *     entityId: 'https://idp.example/saml',
+ *     singleSignOnServiceUrl: 'https://idp.example/sso',
+ *     signingCertificates: [Certificate::fromPem($pem)],
+ *     singleLogoutServiceUrl: 'https://idp.example/slo',
+ * );
+ *
+ * assert($idp->logoutResponseUrl() === 'https://idp.example/slo');
+ * ```
  *
  * References: ADR-001; ADR-002; SAML metadata §2.4.3.
  *
@@ -59,9 +72,9 @@ final readonly class IdentityProviderSettings
 
         Url::absolute($singleSignOnServiceUrl, 'singleSignOnServiceUrl');
 
-        foreach ([$singleLogoutServiceUrl, $singleLogoutResponseUrl] as $url) {
+        foreach (['singleLogoutServiceUrl' => $singleLogoutServiceUrl, 'singleLogoutResponseUrl' => $singleLogoutResponseUrl] as $setting => $url) {
             if ($url !== null) {
-                Url::absolute($url, 'singleLogoutServiceUrl');
+                Url::absolute($url, $setting);
             }
         }
 

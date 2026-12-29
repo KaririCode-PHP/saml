@@ -1,6 +1,6 @@
 # ADR-002 — A Strict XML Signature Verifier
 
-**Status:** Accepted
+**Status:** Accepted; the limits of the namespaces and of `ds:SignedInfo` were added in 2.1.0
 **Date:** 2026-12-17
 
 ## Context
@@ -47,6 +47,21 @@ specification allows:
   SHA-256 or SHA-512, each from the `SecurityPolicy` allowlist; SHA-1 is not
   in the enumerations at all. ECDSA values are `r || s` as XML Signature 1.1
   §6.4.3 carries them.
+- A `PrefixList` names at most 16 prefixes in at most 256 bytes, at most 64
+  namespace declarations lie between the root and any element, repeated ones
+  included, and `ds:SignedInfo` has at most 8,192 bytes. All are checked before
+  the first canonicalization, since the sender chooses them before any
+  signature holds. The time of a canonicalization grows with the product of the
+  elements of the document, the prefixes, and the ancestors and declarations
+  above each element; with the size of `ds:SignedInfo` it grows faster than in
+  proportion. The size limit of the message bounds the elements, and libxml
+  refuses more than about 256 inside one another. Identity providers name fewer
+  than ten prefixes and write about a thousand bytes of `ds:SignedInfo`. 2.0.1
+  had no such limits; refusing such a message within 2.x is an exception to
+  Specification 4.11.0 §32.3, made for security.
+- The signature is verified first, and the digest is computed only once it
+  holds: until then the content is anyone's. 2.0.1 computed the digest first,
+  so a message that fails both had SAML_4822; since 2.1.0 it has SAML_4821.
 - The digest is computed over a copy of the document with the signature
   removed, without comments, as XML Signature 1.1 §4.4.3.3 requires for a
   same-document reference. A comment therefore neither breaks a signature
@@ -66,6 +81,11 @@ specification allows:
   `AlgorithmNotAllowed` or `MalformedSignature`. Every major identity
   provider signs with the SAML shape; SHA-1 needs a configuration change on
   their side.
+- Within the limits a message of 256 KiB, the default, can still take a few
+  seconds. With PHP 8.4 and libxml 2.9.14 the slowest ones measured took about
+  four seconds of CPU time until they were refused, and about seven when the
+  identity provider itself had signed them; an ordinary message of the same size
+  takes less than a tenth of a second. The README says so under *Limits*.
 - Wrapping attacks fail twice: the reference must name the element that
   carries the signature, and the response must hold exactly one assertion
   in the whole document (ADR-004).

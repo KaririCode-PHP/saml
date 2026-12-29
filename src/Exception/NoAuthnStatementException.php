@@ -29,7 +29,17 @@ use KaririCode\Exception\UnauthenticatedException;
  *
  * Side effects: none.
  *
- * Example: an attribute-only assertion throws none().
+ * Example:
+ *
+ * ```php
+ * use KaririCode\Saml\Exception\NoAuthnStatementException;
+ * use KaririCode\Saml\Exception\SamlCode;
+ *
+ * // acceptLogin() throws it for a signed assertion that only carries attributes
+ * $refused = NoAuthnStatementException::none();
+ *
+ * assert($refused->errorCode === SamlCode::NoAuthnStatement);
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4, E-047, E-073, E-074;
  * ADR-006, ADR-007.

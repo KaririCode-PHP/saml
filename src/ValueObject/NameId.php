@@ -21,7 +21,16 @@ namespace KaririCode\Saml\ValueObject;
  *
  * Example:
  *
- *     $login->nameId->value; // 'ana@example.com'
+ * ```php
+ * use KaririCode\Saml\ValueObject\NameId;
+ *
+ * $nameId = new NameId(
+ *     'ana@example.com',
+ *     format: 'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress',
+ * );
+ *
+ * assert($nameId->value === 'ana@example.com' && $nameId->spNameQualifier === null);
+ * ```
  *
  * References: SAML core §2.2.2, §2.2.3.
  *

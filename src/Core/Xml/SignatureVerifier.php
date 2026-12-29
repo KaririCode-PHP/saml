@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace KaririCode\Saml\Core\Xml;
 
+use DOMDocument;
 use DOMElement;
 use DOMXPath;
+use KaririCode\Saml\Core\Quietly;
 use KaririCode\Saml\Enum\DigestAlgorithm;
 use KaririCode\Saml\Enum\SignatureAlgorithm;
 use KaririCode\Saml\Exception\AlgorithmNotAllowedException;
@@ -27,9 +29,12 @@ use KaririCode\Saml\ValueObject\Certificate;
  * once in the whole document; the enveloped-signature transform followed
  * by exclusive canonicalization; a digest and a signature algorithm from
  * the allowlists; no ds:Object. The key is one of the configured
- * certificates; ds:KeyInfo is never read. The caller then reads the very
- * element it passed, never a node found again by ID, which closes the
- * signature wrapping attacks (ADR-002).
+ * certificates; ds:KeyInfo is never read. The signature is checked first,
+ * the digest only once it holds. The caller then reads the very element it
+ * passed, never a node found again by ID, which closes the signature
+ * wrapping attacks (ADR-002). A message with more namespaces, a longer
+ * PrefixList or a longer ds:SignedInfo than the limits below is refused
+ * before its first canonicalization.
  *
  * Preconditions: non-empty allowlists and a non-empty list of trusted
  * certificates.
@@ -37,7 +42,7 @@ use KaririCode\Saml\ValueObject\Certificate;
  * Thread-safety: immutable; the element's document is not changed (the
  * digest is computed over a copy).
  *
- * Side effects: none.
+ * Side effects: none; PHP warnings of the canonicalization are silenced.
  *
  * Example:
  *
@@ -52,6 +57,21 @@ use KaririCode\Saml\ValueObject\Certificate;
 final readonly class SignatureVerifier
 {
     private const string ID = '/\A[A-Za-z_][A-Za-z0-9._-]{0,255}\z/';
+
+    /** The most prefixes in one PrefixList; identity providers name fewer than ten. */
+    private const int MAX_PREFIXES = 16;
+
+    /** The most bytes in one PrefixList; identity providers write fewer than a hundred. */
+    private const int MAX_PREFIX_LIST = 256;
+
+    /** The most namespace declarations on the way from the root to an element. */
+    private const int MAX_NAMESPACES = 64;
+
+    /** The most bytes of ds:SignedInfo; identity providers write about a thousand. */
+    private const int MAX_SIGNED_INFO = 8192;
+
+    /** Text, then one comment, CDATA section, processing instruction or tag; a tag gives its slash and its attributes. */
+    private const string MARKUP = '~\G[^<]*+<(?:!--(?:[^-]++|-(?!->))*+-->|!\[CDATA\[(?:[^]]++|](?!]>))*+]]>|\?(?:[^?]++|\?(?!>))*+\?>|(/?)[^\s/>!?]++((?:[^"\'>]++|"[^"]*+"|\'[^\']*+\')*+)>)~';
 
     /**
      * @param list<SignatureAlgorithm> $signatureAlgorithms
@@ -82,13 +102,16 @@ final readonly class SignatureVerifier
 
         [$signedInfo, $value] = $this->structure($signatures[0]);
         [$canonicalization, $prefixes, $algorithm, $reference] = $this->signedInfo($signedInfo);
-        $id = $this->checkReference($element, $reference);
-        $this->checkDigest(element: $element, id: $id, reference: $reference);
-
-        $canonical = $signedInfo->C14N(exclusive: true, withComments: $canonicalization === Xml::EXC_C14N_COMMENTS, nsPrefixes: $prefixes);
+        self::checkReference($element, $reference);
+        $rules = $this->referenceRules($reference);
+        self::checkSize($signedInfo);
+        self::checkNamespaces(Xml::document($element));
+        $canonical = self::canonical(element: $signedInfo, withComments: $canonicalization === Xml::EXC_C14N_COMMENTS, prefixes: $prefixes);
 
         foreach ($trusted as $certificate) {
-            if (is_string($canonical) && $certificate->verifies(data: $canonical, signature: $value, algorithm: $algorithm)) {
+            if ($canonical !== null && $certificate->verifies(data: $canonical, signature: $value, algorithm: $algorithm)) {
+                self::checkDigest($element, ...$rules);
+
                 return true;
             }
         }
@@ -149,7 +172,65 @@ final readonly class SignatureVerifier
         return [$canonicalization, $prefixes, $algorithm, Xml::one(parent: $signedInfo, namespace: Xml::DSIG, name: 'Reference')];
     }
 
-    private function checkReference(DOMElement $element, DOMElement $reference): string
+    /**
+     * The cost of a canonicalization grows faster than the size of what it
+     * writes, and ds:SignedInfo is written before any signature holds: it
+     * stays small, however large the message may be.
+     */
+    private static function checkSize(DOMElement $signedInfo): void
+    {
+        if (strlen((string) Xml::document($signedInfo)->saveXML($signedInfo)) > self::MAX_SIGNED_INFO) {
+            throw MalformedSignatureException::tooLong('ds:SignedInfo', self::MAX_SIGNED_INFO);
+        }
+    }
+
+    /**
+     * For each element of the document and each prefix of a PrefixList, a
+     * canonicalization walks the declarations up to the root, and the sender
+     * chooses all of them before any signature holds. The size limit bounds
+     * the elements and the parser their depth; this limit, MAX_PREFIXES and
+     * MAX_PREFIX_LIST bound the rest. The declarations are counted in one
+     * pass over the text, since asking libxml for those in scope walks up to
+     * the root as well.
+     */
+    private static function checkNamespaces(DOMDocument $document): void
+    {
+        $xml = (string) $document->saveXML();
+        $offset = 0;
+        $count = 0;
+        $outer = [];
+
+        while (preg_match(self::MARKUP, $xml, $tag, 0, $offset) === 1) {
+            $offset += strlen($tag[0]);
+
+            if (!isset($tag[2])) {
+                continue;
+            }
+
+            if ($tag[1] === '/') {
+                $count = (int) array_pop($outer);
+
+                continue;
+            }
+
+            $declared = $count + (int) preg_match_all('/(?:"[^"]*+"|\'[^\']*+\')(*SKIP)(*FAIL)|\sxmlns[:=]/', $tag[2]);
+
+            if ($declared > self::MAX_NAMESPACES) {
+                throw MalformedSignatureException::tooManyNamespaces(self::MAX_NAMESPACES);
+            }
+
+            if (!str_ends_with($tag[2], '/')) {
+                $outer[] = $count;
+                $count = $declared;
+            }
+        }
+
+        if (strpos($xml, '<', $offset) !== false) {
+            throw MalformedSignatureException::tooManyNamespaces(self::MAX_NAMESPACES); // @codeCoverageIgnore PCRE gave up
+        }
+    }
+
+    private static function checkReference(DOMElement $element, DOMElement $reference): void
     {
         $id = $element->getAttribute('ID');
 
@@ -162,15 +243,16 @@ final readonly class SignatureVerifier
         if ($matches === false || $matches->length !== 1) {
             throw DuplicateIdException::onSeveralElements($id);
         }
-
-        return $id;
     }
 
-    private function checkDigest(DOMElement $element, string $id, DOMElement $reference): void
+    /**
+     * The ID of $element was checked to be a name and unique (checkReference()).
+     *
+     * @param list<string>|null $prefixes
+     */
+    private static function checkDigest(DOMElement $element, ?array $prefixes, DigestAlgorithm $digest, string $expected): void
     {
-        [$prefixes, $digest] = $this->referenceRules($reference);
-        $expected = self::base64(Xml::one(parent: $reference, namespace: Xml::DSIG, name: 'DigestValue'));
-        $nodes = (new DOMXPath(clone Xml::document($element)))->query("//*[@ID='{$id}']");
+        $nodes = (new DOMXPath(clone Xml::document($element)))->query("//*[@ID='{$element->getAttribute('ID')}']");
         $target = $nodes === false ? null : $nodes->item(0);
 
         if (!$target instanceof DOMElement) {
@@ -183,18 +265,18 @@ final readonly class SignatureVerifier
 
         // A same-document reference drops comments before the transforms
         // (XML Signature 1.1 §4.4.3.3), whatever the transform is called.
-        $canonical = $target->C14N(exclusive: true, withComments: false, nsPrefixes: $prefixes);
+        $canonical = self::canonical(element: $target, withComments: false, prefixes: $prefixes);
 
-        if (!is_string($canonical) || !hash_equals($expected, hash($digest->hash(), $canonical, true))) {
+        if ($canonical === null || !hash_equals($expected, hash($digest->hash(), $canonical, true))) {
             throw DigestMismatchException::changedAfterSigning();
         }
     }
 
     /**
      * Exactly the enveloped-signature transform, then exclusive
-     * canonicalization; a digest from the allowlist.
+     * canonicalization; a digest from the allowlist, and its value.
      *
-     * @return array{list<string>|null, DigestAlgorithm}
+     * @return array{list<string>|null, DigestAlgorithm, string}
      */
     private function referenceRules(DOMElement $reference): array
     {
@@ -213,7 +295,7 @@ final readonly class SignatureVerifier
             throw AlgorithmNotAllowedException::digestAlgorithm($method->getAttribute('Algorithm'));
         }
 
-        return [$prefixes, $digest];
+        return [$prefixes, $digest, self::base64(Xml::one(parent: $reference, namespace: Xml::DSIG, name: 'DigestValue'))];
     }
 
     /**
@@ -237,13 +319,40 @@ final readonly class SignatureVerifier
             }
         }
 
-        if ($inclusive === null) {
-            return [$algorithm, null];
+        return [$algorithm, $inclusive === null ? null : self::prefixes($inclusive)];
+    }
+
+    /**
+     * @return list<string>|null
+     */
+    private static function prefixes(DOMElement $inclusive): ?array
+    {
+        $list = $inclusive->getAttribute('PrefixList');
+
+        if (strlen($list) > self::MAX_PREFIX_LIST) {
+            throw MalformedSignatureException::tooLong('PrefixList', self::MAX_PREFIX_LIST);
         }
 
-        $prefixes = preg_split('/\s+/', $inclusive->getAttribute('PrefixList'), -1, PREG_SPLIT_NO_EMPTY);
+        $prefixes = preg_split('/\s+/', $list, -1, PREG_SPLIT_NO_EMPTY);
 
-        return [$algorithm, $prefixes === false || $prefixes === [] ? null : $prefixes];
+        if ($prefixes === false || count($prefixes) > self::MAX_PREFIXES) {
+            throw MalformedSignatureException::tooManyPrefixes(self::MAX_PREFIXES);
+        }
+
+        return $prefixes === [] ? null : $prefixes;
+    }
+
+    /**
+     * The exclusive canonical form, or null when it has none: libxml
+     * reports a relative namespace with a warning as well.
+     *
+     * @param list<string>|null $prefixes
+     */
+    private static function canonical(DOMElement $element, bool $withComments, ?array $prefixes): ?string
+    {
+        $canonical = Quietly::run(static fn(): string|false => $element->C14N(exclusive: true, withComments: $withComments, nsPrefixes: $prefixes));
+
+        return $canonical === false ? null : $canonical;
     }
 
     private static function base64(DOMElement $element): string

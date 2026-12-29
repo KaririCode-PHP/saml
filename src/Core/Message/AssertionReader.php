@@ -107,10 +107,11 @@ final readonly class AssertionReader
         );
     }
 
-    /** The NotOnOrAfter of the first bearer confirmation that holds. */
+    /** The latest NotOnOrAfter among the bearer confirmations that hold: until then the assertion can be used. */
     private function bearer(DOMElement $subject, ?string $inResponseTo, DateTimeImmutable $now): DateTimeImmutable
     {
         $reason = 'none';
+        $until = null;
 
         foreach (Xml::all(parent: $subject, namespace: Xml::ASSERTION, name: 'SubjectConfirmation') as $confirmation) {
             if ($confirmation->getAttribute('Method') !== Xml::BEARER) {
@@ -128,13 +129,16 @@ final readonly class AssertionReader
             $failure = $this->bearerFails(data: $data, inResponseTo: $inResponseTo, now: $now);
 
             if ($failure === null) {
-                return Instant::parse($data->getAttribute('NotOnOrAfter'), 'NotOnOrAfter');
+                $end = Instant::parse($data->getAttribute('NotOnOrAfter'), 'NotOnOrAfter');
+                $until = max($until ?? $end, $end);
+
+                continue;
             }
 
             $reason = $failure;
         }
 
-        throw match ($reason) {
+        return $until ?? throw match ($reason) {
             'none' => NoBearerConfirmationException::none(),
             'noData' => NoBearerConfirmationException::noData(),
             'otherRecipient' => NoBearerConfirmationException::otherRecipient(),

@@ -29,9 +29,18 @@ use KaririCode\Exception\UnauthenticatedException;
  *
  * Side effects: none.
  *
- * Example: an AudienceRestriction for another service provider throws
- * otherAudience($sp->entityId). conditions without AudienceRestriction
- * throw noAudienceRestriction($sp->entityId).
+ * Example:
+ *
+ * ```php
+ * use KaririCode\Saml\Exception\AudienceMismatchException;
+ * use KaririCode\Saml\Exception\SamlCode;
+ *
+ * // acceptLogin() throws it for a signed assertion that names another service provider
+ * $refused = AudienceMismatchException::otherAudience('https://sp.example/saml');
+ *
+ * assert($refused->entityId === 'https://sp.example/saml');
+ * assert($refused->errorCode === SamlCode::AudienceMismatch);
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4, E-047, E-073, E-074;
  * ADR-006, ADR-007.

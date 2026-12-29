@@ -36,6 +36,7 @@ use KaririCode\Saml\ValueObject\NameId;
 use KaririCode\Saml\ValueObject\OutboundMessage;
 use KaririCode\Saml\ValueObject\PendingRequest;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -174,6 +175,7 @@ final class ServiceProviderTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function theRelayStateMustBeTheOneOfThePendingRequest(): void
     {
         $provider = $this->provider();
@@ -226,6 +228,7 @@ final class ServiceProviderTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function acceptLogoutResponseChecksTheAnswerToThePendingLogout(): void
     {
         $provider = $this->provider();
@@ -266,12 +269,21 @@ final class ServiceProviderTest extends TestCase
         self::assertSame(['_session1', '_session2'], $request->sessionIndexes);
         self::assertSame('rs', $request->relayState);
         self::assertNull($provider->acceptLogoutRequest(Idp::redirect(Idp::logoutRequest($now), 'SAMLRequest'))->relayState);
+        self::assertSame('_logout-request1', $provider->acceptLogoutRequest(Idp::redirect(Idp::logoutRequest($now, ' NotOnOrAfter="2026-12-17T09:58:01Z"'), 'SAMLRequest'))->id);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aLogoutRequestThatIsExpiredUnsignedOrForgedIsRefused(): void
+    {
+        $provider = $this->provider();
+        $now = $this->clock->now();
 
         Rejection::expect(SamlCode::Expired, static fn(): mixed => $provider->acceptLogoutRequest(Idp::redirect(Idp::logoutRequest($now, ' NotOnOrAfter="2026-12-17T09:58:00Z"'), 'SAMLRequest')));
-        self::assertSame('_logout-request1', $provider->acceptLogoutRequest(Idp::redirect(Idp::logoutRequest($now, ' NotOnOrAfter="2026-12-17T09:58:01Z"'), 'SAMLRequest'))->id);
         Rejection::expect(SamlCode::MissingSubject, static fn(): mixed => $provider->acceptLogoutRequest(Idp::redirect(Idp::logoutRequest($now, nameId: ''), 'SAMLRequest')));
         Rejection::expect(SamlCode::SignatureMissing, static fn(): mixed => $provider->acceptLogoutRequest(Idp::redirect(Idp::logoutRequest($now), 'SAMLRequest', signer: false)));
         Rejection::expect(SamlCode::UnexpectedElement, static fn(): mixed => $provider->acceptLogoutRequest(Idp::redirect(Idp::logoutResponse($now, '_x'), 'SAMLRequest')));
+        Rejection::expect(SamlCode::SignatureInvalid, static fn(): mixed => $provider->acceptLogoutRequest(Idp::redirect(Idp::logoutRequest($now), 'SAMLRequest', signer: Keys::credential('attacker'))));
     }
 
     #[Test]
@@ -308,6 +320,7 @@ final class ServiceProviderTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aLogoutMessageNamesItsIssuerAndDestinationAndIsSaml2(): void
     {
         $provider = $this->provider();

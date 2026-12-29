@@ -11,6 +11,7 @@ use DateTimeImmutable;
 // ─────────────────────────────────────────────────────────────────────
 
 /**
+ * Ties the identity provider's answer to the request this browser started.
  * Keep it in the user's session between sending a request and reading
  * the answer: the answer must carry its ID in InResponseTo, so an answer
  * to someone else's request, or to no request, is refused (SAML profiles
@@ -24,7 +25,17 @@ use DateTimeImmutable;
  *
  * Example:
  *
- *     $_SESSION['saml'] = $redirect->pending;
+ * ```php
+ * use KaririCode\Saml\ValueObject\PendingRequest;
+ *
+ * $issuedAt = new DateTimeImmutable('2026-12-28T10:00:00Z');
+ * $pending = new PendingRequest('_request1', $issuedAt, '/orders');
+ *
+ * // it holds no secret and can be kept in the session between the two requests
+ * $restored = unserialize(serialize($pending));
+ *
+ * assert($restored->id === '_request1' && $restored->relayState === '/orders');
+ * ```
  *
  * References: ADR-004; SAML profiles §4.1.4.3.
  *

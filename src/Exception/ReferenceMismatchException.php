@@ -31,8 +31,49 @@ use KaririCode\Exception\UnauthenticatedException;
  *
  * Side effects: none.
  *
- * Example: a signature on the response that references the assertion
- * throws notTheSignedElement().
+ * Example:
+ *
+ * ```php
+ * use KaririCode\Saml\Configuration\IdentityProviderSettings;
+ * use KaririCode\Saml\Configuration\ServiceProviderSettings;
+ * use KaririCode\Saml\Core\InMemoryReplayCache;
+ * use KaririCode\Saml\Core\ServiceProvider;
+ * use KaririCode\Saml\Core\SystemClock;
+ * use KaririCode\Saml\Exception\ReferenceMismatchException;
+ * use KaririCode\Saml\Exception\SamlCode;
+ * use KaririCode\Saml\ValueObject\Certificate;
+ *
+ * $key = openssl_pkey_new(['private_key_bits' => 2048]);
+ * $csr = openssl_csr_new(['commonName' => 'idp.example'], $key);
+ * openssl_x509_export(openssl_csr_sign($csr, null, $key, 365), $pem);
+ * $sp = new ServiceProvider(
+ *     new ServiceProviderSettings('https://sp.example/saml', 'https://sp.example/acs'),
+ *     new IdentityProviderSettings('https://idp.example', 'https://idp.example/sso', [
+ *         Certificate::fromPem($pem),
+ *     ]),
+ *     new InMemoryReplayCache(new SystemClock()),
+ * );
+ * // the signature of the response points at another element
+ * $xml = '<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"'
+ *     . ' xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" Version="2.0"'
+ *     . ' ID="_r1" IssueInstant="2026-12-28T10:00:00Z">'
+ *     . '<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:SignedInfo>'
+ *     . '<ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/>'
+ *     . '<ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/>'
+ *     . '<ds:Reference URI="#_other"><ds:Transforms>'
+ *     . '<ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/>'
+ *     . '<ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/></ds:Transforms>'
+ *     . '<ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>'
+ *     . '<ds:DigestValue>AAAA</ds:DigestValue></ds:Reference></ds:SignedInfo>'
+ *     . '<ds:SignatureValue>AAAA</ds:SignatureValue></ds:Signature>'
+ *     . '</samlp:Response>';
+ * try {
+ *     $sp->acceptLogin(base64_encode($xml));
+ * } catch (ReferenceMismatchException $refused) {
+ *     assert($refused->errorCode === SamlCode::ReferenceMismatch);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4, E-047, E-073, E-074;
  * ADR-006, ADR-007.

@@ -14,6 +14,7 @@ use Psr\Clock\ClockInterface;
 // ─────────────────────────────────────────────────────────────────────
 
 /**
+ * Remembers the assertions already used, in the memory of one process.
  * Enough for tests and for one long-running worker; under PHP-FPM every
  * request starts empty, so a production service provider needs a shared
  * ReplayCache. Expired IDs are dropped as new ones arrive. It is the one
@@ -27,7 +28,16 @@ use Psr\Clock\ClockInterface;
  *
  * Example:
  *
- *     $cache = new InMemoryReplayCache(new SystemClock());
+ * ```php
+ * use KaririCode\Saml\Core\InMemoryReplayCache;
+ * use KaririCode\Saml\Core\SystemClock;
+ *
+ * $cache = new InMemoryReplayCache(new SystemClock());
+ * $expiresAt = new DateTimeImmutable('+5 minutes');
+ *
+ * assert($cache->consume('_assertion1', $expiresAt));
+ * assert(!$cache->consume('_assertion1', $expiresAt));   // the same assertion again is a replay
+ * ```
  *
  * References: ADR-004; SAML profiles §4.1.4.5.
  *

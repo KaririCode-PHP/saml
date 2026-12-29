@@ -20,7 +20,13 @@ namespace KaririCode\Saml\ValueObject;
  *
  * Example:
  *
- *     $login->attributes['mail']->values; // ['ana@example.com']
+ * ```php
+ * use KaririCode\Saml\ValueObject\Attribute;
+ *
+ * $groups = new Attribute('groups', ['staff', 'admins']);
+ *
+ * assert(in_array('admins', $groups->values, true));
+ * ```
  *
  * References: SAML core §2.7.3.1.
  *

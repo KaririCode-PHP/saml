@@ -32,7 +32,17 @@ use OpenSSLCertificate;
  *
  * Example:
  *
- *     $certificate = Certificate::fromPem(file_get_contents('idp.crt'));
+ * ```php
+ * use KaririCode\Saml\ValueObject\Certificate;
+ *
+ * $key = openssl_pkey_new(['private_key_bits' => 2048]);
+ * $csr = openssl_csr_new(['commonName' => 'idp.example'], $key);
+ * openssl_x509_export(openssl_csr_sign($csr, null, $key, 365), $pem);
+ *
+ * $certificate = Certificate::fromPem($pem);
+ *
+ * assert($certificate->fingerprint === hash('sha256', base64_decode($certificate->base64)));
+ * ```
  *
  * References: ADR-002; ASVS 5.0 V9.1.3, V11.6.1.
  *

@@ -14,6 +14,7 @@ use KaririCode\Saml\Exception\SamlCode;
 use KaririCode\Saml\Tests\Support\Rejection;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -64,6 +65,7 @@ final class XmlTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function exactlyOneMeansExactlyOne(): void
     {
         $root = self::root(self::MESSAGE);
@@ -125,6 +127,7 @@ final class XmlTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('badMessages')]
     public function theLoaderRefusesWhatSamlNeverSends(SamlCode $code, string $xml): void
     {
@@ -163,6 +166,7 @@ final class XmlTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('badInstants')]
     public function anInstantIsUtcWithTheZ(string $value): void
     {

@@ -24,7 +24,14 @@ namespace KaririCode\Saml\Enum;
  *
  * Example:
  *
- *     SignatureAlgorithm::RsaSha256->hash(); // 'sha256'
+ * ```php
+ * use KaririCode\Saml\Enum\SignatureAlgorithm;
+ *
+ * $algorithm = SignatureAlgorithm::EcdsaSha256;
+ *
+ * assert($algorithm->hash() === 'sha256' && $algorithm->isEcdsa());
+ * assert(SignatureAlgorithm::tryFrom('http://www.w3.org/2000/09/xmldsig#rsa-sha1') === null);
+ * ```
  *
  * References: ADR-002; RFC 9231 §2.3; XML Signature 1.1 §6.4.
  *

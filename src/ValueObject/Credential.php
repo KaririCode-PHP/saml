@@ -23,7 +23,20 @@ use KaririCode\Saml\Exception\InvalidPrivateKeyException;
  *
  * Example:
  *
- *     $credential = new Credential(PrivateKey::fromPem($keyPem), Certificate::fromPem($certificatePem));
+ * ```php
+ * use KaririCode\Saml\ValueObject\Certificate;
+ * use KaririCode\Saml\ValueObject\Credential;
+ * use KaririCode\Saml\ValueObject\PrivateKey;
+ *
+ * $key = openssl_pkey_new(['private_key_bits' => 2048]);
+ * $csr = openssl_csr_new(['commonName' => 'sp.example'], $key);
+ * openssl_x509_export(openssl_csr_sign($csr, null, $key, 365), $pem);
+ * openssl_pkey_export($key, $keyPem);
+ *
+ * $credential = new Credential(PrivateKey::fromPem($keyPem), Certificate::fromPem($pem));
+ *
+ * assert($credential->certificate->pairsWith($credential->privateKey));
+ * ```
  *
  * References: ADR-002; SAML metadata §2.4.1.1.
  *

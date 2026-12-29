@@ -14,7 +14,8 @@ use KaririCode\Saml\ValueObject\Credential;
 // ─────────────────────────────────────────────────────────────────────
 
 /**
- * The entity ID the identity provider knows the service provider by, the
+ * Describes your application to the identity provider, and what it accepts
+ * from it: the entity ID the service provider is known by, the
  * assertion consumer service URL (HTTP-POST), the single logout service
  * URL (HTTP-Redirect), the credential that signs requests, and the
  * credentials encrypted assertions may be addressed to; more than one
@@ -31,10 +32,18 @@ use KaririCode\Saml\ValueObject\Credential;
  *
  * Example:
  *
- *     $sp = new ServiceProviderSettings(
- *         entityId: 'https://sp.example/saml',
- *         assertionConsumerServiceUrl: 'https://sp.example/saml/acs',
- *     );
+ * ```php
+ * use KaririCode\Saml\Configuration\SecurityPolicy;
+ * use KaririCode\Saml\Configuration\ServiceProviderSettings;
+ *
+ * $sp = new ServiceProviderSettings(
+ *     entityId: 'https://sp.example/saml',
+ *     assertionConsumerServiceUrl: 'https://sp.example/saml/acs',
+ *     security: new SecurityPolicy(clockSkew: 60),
+ * );
+ *
+ * assert($sp->security->clockSkew === 60 && $sp->signAuthnRequests === false);
+ * ```
  *
  * References: ADR-001; ADR-005; SAML metadata §2.4.4.
  *

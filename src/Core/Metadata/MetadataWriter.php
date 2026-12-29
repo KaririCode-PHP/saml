@@ -35,8 +35,21 @@ use KaririCode\Saml\ValueObject\Certificate;
  *
  * Example:
  *
- *     header('Content-Type: application/samlmetadata+xml');
- *     echo (new MetadataWriter())->serviceProvider($sp);
+ * ```php
+ * use KaririCode\Saml\Configuration\ServiceProviderSettings;
+ * use KaririCode\Saml\Core\Metadata\MetadataWriter;
+ *
+ * $settings = new ServiceProviderSettings(
+ *     'https://sp.example/saml',
+ *     'https://sp.example/saml/acs',
+ * );
+ *
+ * $xml = (new MetadataWriter())->serviceProvider($settings);
+ *
+ * // serve it as application/samlmetadata+xml for the identity provider to import
+ * assert(str_contains($xml, 'entityID="https://sp.example/saml"'));
+ * assert(str_contains($xml, 'Location="https://sp.example/saml/acs"'));
+ * ```
  *
  * References: ADR-001; SAML metadata §2.3.2, §2.4.1.1, §2.4.2, §2.4.4.
  *
