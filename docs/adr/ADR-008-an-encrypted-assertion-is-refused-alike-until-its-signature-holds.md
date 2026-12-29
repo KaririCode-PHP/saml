@@ -41,7 +41,11 @@ are bytes a sender can change unseen.
   two apart, ask the identity provider for a response with the assertion in
   the clear.
 - An encrypted assertion whose XML declaration is malformed is refused. No
-  XML writer produces one.
+  XML writer produces one. 2.0.1 accepted it; refusing it within 2.x is an
+  exception to Specification 4.11.0 §32.3, made for security.
+- For the same reason a refusal changes its code within 2.x: a caller that
+  told a missing, malformed or wrong signature apart by SAML_4805 or SAML_4820
+  to SAML_4826 gets SAML_4827 when the assertion was encrypted.
 - Two things still depend on the plaintext: the time an answer takes, since a
   signature is only verified when there is one, and whether a changed message
   is accepted, since a signature does not cover the padding or its own

@@ -53,7 +53,11 @@ specification allows:
   the product of the elements, those declarations and the prefixes, and the
   sender chooses all three before any signature holds; the size limit of the
   message bounds the elements. Identity providers name fewer than ten
-  prefixes.
+  prefixes. 2.0.1 had no such limit; refusing such a message within 2.x is an
+  exception to Specification 4.11.0 §32.3, made for security.
+- The signature is verified first, and the digest is computed only once it
+  holds: until then the content is anyone's. 2.0.1 computed the digest first,
+  so a message that fails both had SAML_4822; since 2.1.0 it has SAML_4821.
 - The digest is computed over a copy of the document with the signature
   removed, without comments, as XML Signature 1.1 §4.4.3.3 requires for a
   same-document reference. A comment therefore neither breaks a signature

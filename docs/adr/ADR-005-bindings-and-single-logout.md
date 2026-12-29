@@ -19,7 +19,12 @@ the query signature is encoded, and implementations disagree.
 - **Requests** (`login()`) use the identity provider's single sign-on
   binding: HTTP-Redirect by default, HTTP-POST when configured or when its
   metadata offers only that. A signed request carries the query signature
-  (Redirect) or an enveloped signature after `saml:Issuer` (POST).
+  (Redirect) or an enveloped signature after `saml:Issuer` (POST). A request
+  is signed when `signAuthnRequests` says so or when the identity provider's
+  metadata asks for it: `WantAuthnRequestsSigned` is an `xs:boolean`, so `1`
+  means `true`. 2.0.1 read `1` as false; since 2.1.0 `login()` needs a
+  `signingCredential` for such metadata (SAML_4880). This is an exception to
+  Specification 4.11.0 §32.3 that corrects a defect.
 - **Responses** arrive over HTTP-POST: the field is size-checked before it
   is decoded, and must be strict base64.
 - **Logout** runs over HTTP-Redirect both ways, and every logout message is

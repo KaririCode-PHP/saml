@@ -661,7 +661,7 @@ a refused login are on `StatusNotSuccessException`
 | `SignatureRejectedException::missing()`, `invalid()`, `digestMismatch()` | `SignatureMissingException::on()`, `SignatureInvalidException::noCertificateVerifies()`, `DigestMismatchException::changedAfterSigning()` |
 | `SignatureRejectedException::algorithmNotAllowed($kind, $algorithm)` | the 7 named constructors of `AlgorithmNotAllowedException`, one per kind |
 | `SignatureRejectedException::referenceMismatch()`, `duplicateId()` | `ReferenceMismatchException::notTheSignedElement()`, `DuplicateIdException::onSeveralElements()` |
-| `SignatureRejectedException::malformed($reason)` | the 7 named constructors of `MalformedSignatureException` |
+| `SignatureRejectedException::malformed($reason)` | the named constructors of `MalformedSignatureException`, one per rule |
 | `SignatureRejectedException::decryptionFailed()`, `encryptionRequired()` | `DecryptionFailedException::couldNotDecrypt()`, `EncryptionRequiredException::inTheClear()` |
 | `LoginRejectedException::status()` | `StatusNotSuccessException::answered()` |
 | `LoginRejectedException::issuer()` | `IssuerMismatchException::notTheIdentityProvider()`, `notAnEntity()` |
@@ -706,6 +706,28 @@ case, and does not change a signature in a way that breaks a caller
 make stricter in a major version. Message texts are not part of it; the 19
 types of `Core\Binding`, `Core\Message`, `Core\Xml` and the helpers of
 `Core` are `@internal`.
+
+2.1.0 makes four exceptions: each refuses something that 2.0.1 accepted. The
+first three are for security, the last corrects a defect.
+
+- A signed message with more than 16 prefixes in a `PrefixList`, or with more
+  than 64 namespace declarations between the root and an element, is refused
+  (SAML_4826, [ADR-002](docs/adr/ADR-002-a-strict-xml-signature-verifier.md)).
+- An encrypted assertion that starts with a malformed XML declaration is
+  refused (SAML_4827,
+  [ADR-008](docs/adr/ADR-008-an-encrypted-assertion-is-refused-alike-until-its-signature-holds.md)).
+- An assertion is refused when a malformed bearer confirmation follows a valid
+  one (SAML_4805 or SAML_4811,
+  [ADR-004](docs/adr/ADR-004-the-web-browser-sso-profile-and-replay.md)).
+- `login()` needs a `signingCredential` when the metadata of the identity
+  provider says `WantAuthnRequestsSigned="1"`, as it already did for `"true"`
+  (SAML_4880, [ADR-005](docs/adr/ADR-005-bindings-and-single-logout.md)).
+
+Two refusals of 2.0.1 have another code, also for security. An encrypted
+assertion whose signature is missing, malformed or wrong now has SAML_4827
+instead of the code of the rule it breaks (ADR-008), and a message whose
+signature and digest are both wrong has SAML_4821 instead of SAML_4822
+(ADR-002).
 
 ## Development
 

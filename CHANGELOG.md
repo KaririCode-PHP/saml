@@ -13,7 +13,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The namespaces of a signed message have a limit: 16 prefixes in a
   `PrefixList`, and 64 namespace declarations between the root and any
   element. A message with more is refused with `MalformedSignatureException`
-  (SAML_4826) before its first canonicalization. Without the limit, anyone
+  (SAML_4826) before its first canonicalization; inside an encrypted assertion
+  the code is SAML_4827, as the next entry says. Without the limit, anyone
   could send a message that kept a PHP process busy for a long time, so update
   soon. Identity providers stay far below both numbers (ADR-002).
 - An encrypted assertion whose signature is missing, malformed or wrong is now
@@ -33,9 +34,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   message that fails both is refused with SAML_4821 instead of SAML_4822.
 - The replay cache keeps an assertion until the last of its bearer
   confirmations ends; before, one with several confirmations could be used
-  again after the first ended. All bearer confirmations for your service are
-  read now, so a malformed one after a valid one refuses the login (SAML_4805,
-  SAML_4811).
+  again after the first ended. All bearer confirmations are read now, so a
+  malformed one after a valid one refuses the login: one that holds two
+  `SubjectConfirmationData` (SAML_4805), or one for your service whose
+  `NotOnOrAfter` is not a UTC instant (SAML_4811). See ADR-004.
+- Three of these entries refuse something that 2.0.1 accepted: the namespace
+  limits, the malformed XML declaration and the malformed confirmation. They
+  are exceptions to the compatibility promise of 2.x, made for security. The
+  README lists them under *Compatibility*, with the codes that changed.
 
 ### Fixed
 
@@ -43,7 +49,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   identity provider got unsigned requests. `login()` now signs them, as it
   already did for `"true"`, so `ServiceProviderSettings` needs a
   `signingCredential`: without one, `login()` throws `InvalidSettingException`
-  (SAML_4880).
+  (SAML_4880). This too is an exception to the compatibility promise, because
+  such a login worked in 2.0.1 when the identity provider took unsigned requests
+  (ADR-005).
 - `IdentityProviderSettings` names `singleLogoutResponseUrl` when that URL is
   not absolute, instead of `singleLogoutServiceUrl`.
 
@@ -55,8 +63,6 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `kariricode/exception` may have to change: 3.0 replaces the last two by six classes, and every one is
   built by a named constructor. See its
   [upgrade guide](https://github.com/KaririCode-PHP/exception/blob/main/UPGRADE.md#upgrading-from-2x-to-30).
-- The quality gates run on KaririCode DevKit 1.15.0. Applications are not
-  affected.
 - The tests that refuse a hostile message form the group `fail-closed`, and
   `composer security` runs it.
 - The package declares KaririCode Specification 4.11.0 (`extra.kariricode.spec`), and its quality
@@ -67,6 +73,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The README opens with what the library is for, its use cases and its
   feature families (Specification 4.11.0 §17.2, E-101).
+- `SECURITY.md` says within how many days a confirmed vulnerability is corrected.
 
 ## [2.0.1] — 2026-12-20
 

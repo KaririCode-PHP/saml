@@ -1,6 +1,6 @@
 # ADR-004 — The Web Browser SSO Profile and Replay
 
-**Status:** Accepted
+**Status:** Accepted; since 2.1.0 every bearer confirmation is read (rules 12 and 15)
 **Date:** 2026-12-17
 
 ## Context
@@ -42,7 +42,8 @@ and any failure throws:
 12. A bearer `SubjectConfirmation` holds: its `Recipient` is the consumer
     service, it has `NotOnOrAfter` in the future (with the clock skew) and
     no `NotBefore`, and its `InResponseTo` matches the response's
-    (profiles §4.1.4.2). The first that holds is used.
+    (profiles §4.1.4.2). One that holds is enough, but every one is read: a
+    malformed one refuses the login wherever it stands.
 13. `saml:Conditions` is present; `NotBefore` and `NotOnOrAfter` hold with
     the clock skew; every condition is one the service provider evaluates —
     `AudienceRestriction`, `OneTimeUse`, `ProxyRestriction` — and at least
@@ -50,9 +51,9 @@ and any failure throws:
     (core §2.5.1).
 14. An `AuthnStatement` exists, with an `AuthnInstant`, and its
     `SessionNotOnOrAfter`, when present, is in the future.
-15. The assertion ID is consumed in the `ReplayCache` until the latest of
-    the confirmation's and the conditions' `NotOnOrAfter`, plus the clock
-    skew (profiles §4.1.4.5); a second use is `Replayed`.
+15. The assertion ID is consumed in the `ReplayCache` until the latest
+    `NotOnOrAfter` of the conditions and of the confirmations that hold, plus
+    the clock skew (profiles §4.1.4.5); a second use is `Replayed`.
 
 The relay state must equal the pending request's; the clock skew is at
 most 300 seconds (120 by default). Instants are UTC `xs:dateTime` with the
@@ -67,6 +68,13 @@ and single long-running workers; deployments share one store.
 - The checks are in one place and in a fixed order, each with its own
   code, so a refusal tells the operator which rule failed.
 - `OneTimeUse` needs nothing more: every assertion is used once.
+- 2.0.1 stopped at the first confirmation that held. An assertion with a later
+  end in another confirmation could be used again after the cache had dropped
+  it, so 2.1.0 reads them all. An assertion whose later confirmation holds two
+  `SubjectConfirmationData` (SAML_4805), or names this service with an instant
+  that is not UTC (SAML_4811), is therefore refused, which 2.0.1 accepted.
+  Refusing it within 2.x is an exception to Specification 4.11.0 §32.3, made
+  for security.
 - An identity provider that sends `NotBefore` on a bearer confirmation, or
   an assertion without audience restriction, is refused; both break the
   profile.
