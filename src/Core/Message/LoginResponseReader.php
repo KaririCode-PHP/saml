@@ -91,7 +91,7 @@ final readonly class LoginResponseReader
         $facts = $this->assertions->read(assertion: $assertion, inResponseTo: $inResponseTo, now: $this->clock->now());
 
         // The request carries whole seconds. Check freshness before reserving the assertion ID.
-        if ($pending?->forceAuthn && $facts->authnInstant->getTimestamp() < $pending->issuedAt->getTimestamp() - $this->sp->security->clockSkew) {
+        if ($pending !== null && $pending->forceAuthn && $facts->authnInstant->getTimestamp() < $pending->issuedAt->getTimestamp() - $this->sp->security->clockSkew) {
             throw ExpiredException::element('saml:AuthnStatement');
         }
 
