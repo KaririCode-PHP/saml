@@ -6,6 +6,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Carry the forced login flag through the pending request and check the authentication instant before recording a login.
+- Accept an empty login relay field when no state was sent.
+- Keep text attribute values when a provider also sends structured values. Nested elements never become text claims.
+
 ## [2.1.0] — 2026-12-28
 
 ### Security

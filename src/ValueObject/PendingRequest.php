@@ -47,5 +47,6 @@ final readonly class PendingRequest
         public string $id,
         public DateTimeImmutable $issuedAt,
         public ?string $relayState = null,
+        public bool $forceAuthn = false,
     ) {}
 }

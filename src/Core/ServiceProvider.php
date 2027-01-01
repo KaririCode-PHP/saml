@@ -131,7 +131,7 @@ final readonly class ServiceProvider
     /** The AuthnRequest, over the identity provider's single sign-on binding; keep its pending request. */
     public function login(?string $relayState = null, bool $forceAuthn = false, bool $isPassive = false): OutboundMessage
     {
-        $pending = new PendingRequest(id: Ids::generate(), issuedAt: $this->clock->now(), relayState: $relayState);
+        $pending = new PendingRequest(id: Ids::generate(), issuedAt: $this->clock->now(), relayState: $relayState, forceAuthn: $forceAuthn);
         $request = $this->messages->authnRequest(pending: $pending, forceAuthn: $forceAuthn, isPassive: $isPassive);
         $sign = $this->sp->signAuthnRequests || $this->idp->wantAuthnRequestsSigned;
         $url = $this->idp->singleSignOnServiceUrl;
@@ -156,6 +156,10 @@ final readonly class ServiceProvider
      */
     public function acceptLogin(string $samlResponse, ?string $relayState = null, ?PendingRequest $pending = null): Login
     {
+        // Some providers post an empty field when the request sent none.
+        if ($pending !== null && $pending->relayState === null && $relayState === '') {
+            $relayState = null;
+        }
         if ($pending !== null && $relayState !== $pending->relayState) {
             throw BindingParameterException::relayStateMismatch();
         }
