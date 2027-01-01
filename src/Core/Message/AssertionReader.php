@@ -245,13 +245,7 @@ final readonly class AssertionReader
         foreach (Xml::all(parent: $assertion, namespace: Xml::ASSERTION, name: 'AttributeStatement') as $statement) {
             foreach (Xml::all(parent: $statement, namespace: Xml::ASSERTION, name: 'Attribute') as $element) {
                 $name = Xml::attribute($element, 'Name');
-                // Only expose simple text. Flattening structured values could invent a scalar claim.
-                $values = [];
-                foreach (Xml::all(parent: $element, namespace: Xml::ASSERTION, name: 'AttributeValue') as $value) {
-                    if ($value->childElementCount === 0) {
-                        $values[] = Xml::text($value);
-                    }
-                }
+                $values = self::textValues($element);
                 $known = $attributes[$name] ?? null;
 
                 $attributes[$name] = new Attribute(
@@ -264,5 +258,19 @@ final readonly class AssertionReader
         }
 
         return $attributes;
+    }
+
+    /** @return list<string> */
+    private static function textValues(DOMElement $attribute): array
+    {
+        // Only expose simple text. Flattening structured values could invent a scalar claim.
+        $values = [];
+        foreach (Xml::all(parent: $attribute, namespace: Xml::ASSERTION, name: 'AttributeValue') as $value) {
+            if ($value->childElementCount === 0) {
+                $values[] = Xml::text($value);
+            }
+        }
+
+        return $values;
     }
 }
