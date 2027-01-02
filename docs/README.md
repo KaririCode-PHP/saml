@@ -34,7 +34,7 @@ Where each decision about `kariricode/saml` 2.x is written down, and how to veri
 | [ADR-007](adr/ADR-007-one-class-per-failure.md) | Why each code has its own final class, each rule its named constructor, and no message repeats what the message gave |
 | [ADR-008](adr/ADR-008-an-encrypted-assertion-is-refused-alike-until-its-signature-holds.md) | Why an encrypted assertion with a missing or wrong signature is refused as one that does not decrypt |
 | [SPEC-001](spec/SPEC-001-saml.md) | Normative behaviour: the types, reading, signatures, encryption, login, logout, metadata and the known limits |
-| [QD-V4110-COMPLIANCE](quality/QD-V4110-COMPLIANCE.md) | Gate results of 2.1.0 against Specification 4.11.0 |
+| [QD-V4110-COMPLIANCE](quality/QD-V4110-COMPLIANCE.md) | Gate results of 2.2.0 against Specification 4.11.0 |
 | [QD-V480](quality/QD-V480-COMPLIANCE.md) | Specification 4.8.1 gate evidence, with its status |
 | [QD-V460](quality/QD-V460-COMPLIANCE.md) | Specification 4.6.0 gate evidence, with its status |
 | [EXCEPTION-3-COMPATIBILITY](quality/EXCEPTION-3-COMPATIBILITY.md) | Historical: the checks with `kariricode/exception` 2.x and 3.x, before 2.1.0 required 3.x |

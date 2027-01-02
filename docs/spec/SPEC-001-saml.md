@@ -1,4 +1,4 @@
-# SPEC-001 — kariricode/saml 2.1.0
+# SPEC-001 — kariricode/saml 2.2.0
 
 **Status:** Accepted
 **Date:** 2026-12-18
