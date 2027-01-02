@@ -777,7 +777,7 @@ of this README with the demo identity provider of `tests/Documentation`.
 
 - [SPEC-001: kariricode/saml 2.1.0](docs/spec/SPEC-001-saml.md)
 - [Architecture decision records](docs/adr) (8)
-- [QD-V4110-COMPLIANCE: kariricode/saml 2.1.0](docs/quality/QD-V4110-COMPLIANCE.md)
+- [QD-V4110-COMPLIANCE: kariricode/saml 2.2.0](docs/quality/QD-V4110-COMPLIANCE.md)
 - [QD-V480-COMPLIANCE: kariricode/saml](docs/quality/QD-V480-COMPLIANCE.md)
 - [QD-V460-COMPLIANCE: kariricode/saml](docs/quality/QD-V460-COMPLIANCE.md)
 - [KaririCode\Saml — Documentation](docs/README.md)

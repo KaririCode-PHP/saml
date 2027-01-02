@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.2.0] — 2027-01-02
+
 ### Security
 
 - After `login(forceAuthn: true)`, `acceptLogin()` refuses an authentication older
