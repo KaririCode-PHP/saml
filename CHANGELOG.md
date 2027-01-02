@@ -6,6 +6,23 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- After `login(forceAuthn: true)`, `acceptLogin()` refuses an authentication older
+  than the request with `ExpiredException` (SAML_4857), within the clock skew.
+  Before, an identity provider that ignored the flag signed the user in again with
+  the old session, and nothing told the application. `PendingRequest` has a new
+  field for it, `$forceAuthn`: **if your application stores the fields of the
+  request in the session, store this one too**, or the check is not made.
+
+### Fixed
+
+- An attribute with a structured value, such as the `NameID` in
+  `eduPersonTargetedID`, no longer refuses the whole login (SAML_4805). That value
+  is left out of `Attribute::$values`, and the text ones beside it stay.
+- An empty `RelayState` is accepted when the request had none. Some identity
+  providers send the field back empty, and the login was refused (SAML_4808).
+
 ## [2.1.0] — 2026-12-28
 
 ### Security

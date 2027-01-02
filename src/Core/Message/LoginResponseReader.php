@@ -17,6 +17,7 @@ use KaririCode\Saml\Exception\AssertionCountException;
 use KaririCode\Saml\Exception\AssertionReplayedException;
 use KaririCode\Saml\Exception\DecryptionFailedException;
 use KaririCode\Saml\Exception\EncryptionRequiredException;
+use KaririCode\Saml\Exception\ExpiredException;
 use KaririCode\Saml\Exception\InResponseToMismatchException;
 use KaririCode\Saml\Exception\SamlException;
 use KaririCode\Saml\Exception\SignatureMissingException;
@@ -88,6 +89,11 @@ final readonly class LoginResponseReader
         $inResponseTo = $this->inResponseTo($response, $pending);
         $assertion = $this->assertion(document: $document, response: $response, responseSigned: $responseSigned);
         $facts = $this->assertions->read(assertion: $assertion, inResponseTo: $inResponseTo, now: $this->clock->now());
+
+        // The request carries whole seconds. Check freshness before reserving the assertion ID.
+        if ($pending !== null && $pending->forceAuthn && $facts->authnInstant->getTimestamp() < $pending->issuedAt->getTimestamp() - $this->sp->security->clockSkew) {
+            throw ExpiredException::element('saml:AuthnStatement');
+        }
 
         if (!$this->replays->consume($facts->id, $facts->keepUntil)) {
             throw AssertionReplayedException::alreadyUsed($facts->id);

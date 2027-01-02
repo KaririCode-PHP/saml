@@ -341,6 +341,29 @@ final class LoginResponseTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
+    public function aForcedLoginRequiresFreshAuthenticationBeforeReplayReservation(): void
+    {
+        $clock = new FixedClock();
+        $provider = self::provider($clock, new SecurityPolicy(clockSkew: 10));
+        $pending = new PendingRequest(id: Idp::REQUEST, issuedAt: $clock->now(), forceAuthn: true);
+        $older = Idp::response($clock->now(), assertion: Dom::attribute('AuthnStatement', 'AuthnInstant', '2026-12-17T09:59:49Z'));
+        Rejection::expect(SamlCode::Expired, static fn(): Login => $provider->acceptLogin($older, null, $pending), LoginRejectedException::class);
+        $login = $provider->acceptLogin(Idp::response($clock->now()), null, $pending);
+        self::assertSame(Idp::REQUEST, $login->inResponseTo);
+    }
+
+    #[Test]
+    public function structuredAttributeValuesAreNeverFlattenedIntoScalarClaims(): void
+    {
+        $clock = new FixedClock();
+        $response = Idp::response($clock->now(), assertion: Dom::append('AttributeStatement', '<saml:Attribute Name="extra"><saml:AttributeValue><saml:NameID>nested</saml:NameID></saml:AttributeValue><saml:AttributeValue>plain</saml:AttributeValue></saml:Attribute>'));
+        $login = self::provider($clock)->acceptLogin($response, null, new PendingRequest(Idp::REQUEST, $clock->now()));
+        self::assertSame(['plain'], $login->values('extra'));
+        self::assertSame('ana@example.com', $login->first('mail'));
+    }
+
+    #[Test]
     public function attributesOfTheSameNameAreMerged(): void
     {
         $clock = new FixedClock();

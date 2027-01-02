@@ -103,6 +103,7 @@ final class ServiceProviderTest extends TestCase
 
         self::assertArrayNotHasKey('RelayState', $query);
         self::assertNull($message->pending?->relayState);
+        self::assertTrue($message->pending?->forceAuthn);
         self::assertSame('true', $request->getAttribute('ForceAuthn'));
         self::assertSame('true', $request->getAttribute('IsPassive'));
         self::assertSame('urn:oasis:names:tc:SAML:2.0:nameid-format:persistent', Xml::one($request, Xml::PROTOCOL, 'NameIDPolicy')->getAttribute('Format'));
@@ -184,7 +185,9 @@ final class ServiceProviderTest extends TestCase
         Rejection::expect(SamlCode::BindingParameter, fn(): mixed => $provider->acceptLogin($response, 'other', $this->pending('state')), MessageRejectedException::class);
         Rejection::expect(SamlCode::BindingParameter, fn(): mixed => $provider->acceptLogin($response, null, $this->pending('state')), MessageRejectedException::class);
         Rejection::expect(SamlCode::BindingParameter, fn(): mixed => $provider->acceptLogin($response, 'state', $this->pending(null)), MessageRejectedException::class);
+        Rejection::expect(SamlCode::BindingParameter, fn(): mixed => $provider->acceptLogin($response, '', $this->pending('state')), MessageRejectedException::class);
         self::assertNull($provider->acceptLogin($response, null, $this->pending(null))->relayState);
+        self::assertNull($this->provider()->acceptLogin($response, '', $this->pending(null))->relayState);
     }
 
     #[Test]

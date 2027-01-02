@@ -271,12 +271,17 @@ throws a `SamlException`. Start the application's session from the `Login`
 and send the browser to the relay state only after checking that it is a
 path of your own application: the identity provider echoes it unchanged.
 
+Attribute accessors return simple text values. They skip structured values
+such as a nested NameID. Require every claim your application depends on.
+
 ## The pending request
 
 `login()` returns the AuthnRequest's ID, instant and relay state as a
 `PendingRequest`. Keep it in the user's session until the response
 arrives; `acceptLogin()` requires the response to answer that ID and the
-relay state to match. Store its fields, not the object:
+relay state to match. An empty field is accepted when none was sent.
+With `forceAuthn: true` the authentication instant must be at least the request
+time minus the configured clock skew. Keep this flag with the other fields:
 
 ```php
 use KaririCode\Saml\ValueObject\PendingRequest;
@@ -284,10 +289,10 @@ use KaririCode\Saml\ValueObject\PendingRequest;
 $sp = DemoSetup::serviceProvider();
 $pending = $sp->login(relayState: '/reports')->pending;
 
-$session = ['saml' => [$pending->id, $pending->issuedAt->format(DATE_ATOM), $pending->relayState]];
+$session = ['saml' => [$pending->id, $pending->issuedAt->format(DATE_ATOM), $pending->relayState, $pending->forceAuthn]];
 
-[$id, $issuedAt, $relayState] = $session['saml'];
-$restored = new PendingRequest($id, new DateTimeImmutable($issuedAt), $relayState);
+[$id, $issuedAt, $relayState, $forceAuthn] = $session['saml'];
+$restored = new PendingRequest($id, new DateTimeImmutable($issuedAt), $relayState, $forceAuthn);
 echo $restored->id === $pending->id ? 'same request' : 'another request', "\n";   // same request
 ```
 
